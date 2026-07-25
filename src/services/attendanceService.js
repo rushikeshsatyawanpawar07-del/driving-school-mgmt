@@ -41,10 +41,13 @@ export async function startTraining(studentId, startDate) {
 async function recalcProgress(studentId, student) {
   const totalClasses = getCourseTotalClasses(student.course, student.totalClasses);
   const snap = await getDocs(query(collection(db, ATTENDANCE), where("studentId", "==", studentId)));
-  const presentDays = snap.docs.filter((d) => {
+  const presentDays = snap.docs.reduce((sum, d) => {
     const data = d.data();
-    return data.present === true && (data.status === "confirmed" || !data.status);
-  }).length;
+    if (data.present === true && (data.status === "confirmed" || !data.status)) {
+      return sum + Math.round((Number(data.km) || 5) / 5);
+    }
+    return sum;
+  }, 0);
   const newProgress = Math.min(presentDays, totalClasses);
   const newStatus = newProgress >= totalClasses ? "completed" : computeStatus({ ...student, trainingProgress: newProgress });
   await updateDoc(doc(db, STUDENTS, studentId), {
@@ -216,10 +219,13 @@ export async function syncProgress(studentId) {
   const totalClasses = getCourseTotalClasses(student.course, student.totalClasses);
 
   const snap = await getDocsFromServer(query(collection(db, ATTENDANCE), where("studentId", "==", studentId)));
-  const presentDays = snap.docs.filter((d) => {
+  const presentDays = snap.docs.reduce((sum, d) => {
     const data = d.data();
-    return data.present === true && (data.status === "confirmed" || !data.status);
-  }).length;
+    if (data.present === true && (data.status === "confirmed" || !data.status)) {
+      return sum + Math.round((Number(data.km) || 5) / 5);
+    }
+    return sum;
+  }, 0);
 
   const newProgress = Math.min(presentDays, totalClasses);
   if (newProgress !== (Number(student.trainingProgress) || 0)) {
