@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 import { signOut } from "firebase/auth";
 import { useNavigate } from "react-router-dom";
-import { doc, getDoc } from "firebase/firestore";
+import { doc, getDoc, getDocs, query, where, collection } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import { useAuth } from "../context/AuthContext";
 import { useNotification } from "../context/NotificationContext";
@@ -17,15 +17,18 @@ import {
 } from "../services/teacherService";
 import { generateInvoicePDF } from "../services/invoiceService";
 import { getSchedulesByDate, saveSchedules } from "../services/scheduleService";
+import { computeStatus } from "../services/attendanceService";
+import { getCourseTotalClasses } from "../config/schoolConfig";
 import {
   LayoutDashboard, Car, User, Wallet, Building2, ClipboardList, Phone, Calendar, BookOpen,
   Eye, Pencil, Trash2, Bell, TriangleAlert, BadgeAlert, CheckCircle, Link2, GraduationCap,
   Users, Mail, CreditCard, Copy, Fingerprint, Sunrise, Sun, Sunset, Bike, CircleOff, Clock, Gauge,
-  Menu, X, CalendarCheck,
+  Menu, X, CalendarCheck, ClipboardCheck, Search,
 } from "lucide-react";
 import StudentForm from "./StudentForm";
 import LicenseReminderSection from "./LicenseReminderSection";
 import ConfirmModal from "./ConfirmModal";
+import AttendanceCalendar from "./AttendanceCalendar";
 import { SCHOOL } from "../config/schoolConfig";
 
 export default function ReceptionDashboard() {
@@ -80,6 +83,16 @@ export default function ReceptionDashboard() {
   const [scheduleData, setScheduleData] = useState({});
   const [scheduleLoading, setScheduleLoading] = useState(false);
   const [scheduleSaving, setScheduleSaving] = useState(false);
+
+  // Attendance view state
+  const [attSearch, setAttSearch] = useState("");
+  const [attSelectedStudent, setAttSelectedStudent] = useState(null);
+  const [attRecords, setAttRecords] = useState([]);
+  const [attCalMonth, setAttCalMonth] = useState(() => {
+    const d = new Date();
+    return { year: d.getFullYear(), month: d.getMonth() };
+  });
+  const [attLoading, setAttLoading] = useState(false);
   const SCHEDULE_TIME_SLOTS = [
     "06:00 AM – 06:30 AM","06:30 AM – 07:00 AM","07:00 AM – 07:30 AM",
     "07:30 AM – 08:00 AM","08:00 AM – 08:30 AM","08:30 AM – 09:00 AM",
@@ -411,6 +424,7 @@ export default function ReceptionDashboard() {
     { key: "inquiries", label: "Inquiries", icon: ClipboardList },
     { key: "assign", label: "Assign Student", icon: Link2 },
     { key: "schedule", label: "Schedule", icon: CalendarCheck },
+    { key: "attendance", label: "Attendance", icon: ClipboardCheck },
   ];
 
   return (
@@ -427,7 +441,7 @@ export default function ReceptionDashboard() {
           {navItems.map((item) => (
             <button
               key={item.key}
-              className={`sidebar-link ${item.key === "dashboard" && view === "dashboard" ? "active" : ""} ${item.key === "students" && (view === "students" || view === "addStudent" || view === "viewStudent") ? "active" : ""} ${item.key === "inquiries" && (view === "inquiries" || view === "addInquiry" || view === "viewInquiry") ? "active" : ""} ${item.key === "assign" && view === "assign" ? "active" : ""} ${item.key === "schedule" && view === "schedule" ? "active" : ""}`}
+              className={`sidebar-link ${item.key === "dashboard" && view === "dashboard" ? "active" : ""} ${item.key === "students" && (view === "students" || view === "addStudent" || view === "viewStudent") ? "active" : ""} ${item.key === "inquiries" && (view === "inquiries" || view === "addInquiry" || view === "viewInquiry") ? "active" : ""} ${item.key === "assign" && view === "assign" ? "active" : ""} ${item.key === "schedule" && view === "schedule" ? "active" : ""} ${item.key === "attendance" && (view === "attendance" || view === "attendanceCalendar") ? "active" : ""}`}
               onClick={() => setView(item.key)}
             >
               <item.icon size={18} />
@@ -462,6 +476,8 @@ export default function ReceptionDashboard() {
             {view === "viewInquiry" && "Inquiry Details"}
             {view === "assign" && "Assign Student to Teacher"}
             {view === "schedule" && "Schedule"}
+            {view === "attendance" && "Attendance"}
+            {view === "attendanceCalendar" && `Attendance — ${attSelectedStudent?.name || ""}`}
           </h1>
           <div className="topbar-right">
             <span className="user-badge" style={{ background: "var(--primary)", color: "#fff" }}>Reception</span>
@@ -1295,6 +1311,126 @@ export default function ReceptionDashboard() {
                 </div>
               )}
             </div>
+          )}
+
+          {view === "attendance" && (
+            <div className="card">
+              <h2><ClipboardCheck size={20} style={{ verticalAlign: "middle", marginRight: 8 }} />Attendance</h2>
+              <p style={{ marginBottom: 16, color: "var(--gray-500)" }}>View attendance calendar for any student.</p>
+
+              <div style={{ marginBottom: 16, position: "relative" }}>
+                <Search size={16} style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: "var(--gray-400)" }} />
+                <input
+                  className="form-input"
+                  placeholder="Search students by name..."
+                  value={attSearch}
+                  onChange={(e) => setAttSearch(e.target.value)}
+                  style={{ paddingLeft: 34 }}
+                />
+              </div>
+
+              {students.length === 0 ? (
+                <div className="empty-state">No students in this branch.</div>
+              ) : (
+                (() => {
+                  const filtered = students.filter((s) => s.name.toLowerCase().includes(attSearch.toLowerCase()));
+                  if (filtered.length === 0) return <div className="empty-state">No students match your search.</div>;
+                  return (
+                    <div className="responsive-table-container">
+                      <div className="desktop-table">
+                        <div className="table-wrapper">
+                          <table className="data-table">
+                            <thead>
+                              <tr>
+                                <th>Student Name</th>
+                                <th>Course</th>
+                                <th>Progress</th>
+                                <th>Status</th>
+                                <th>Action</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {filtered.map((s) => {
+                                const st = computeStatus(s);
+                                return (
+                                  <tr key={s.id}>
+                                    <td className="td-name">{s.name}</td>
+                                    <td><span className="badge badge-course">{s.course}</span></td>
+                                    <td>{s.trainingProgress || 0}/{getCourseTotalClasses(s.course, s.totalClasses)}</td>
+                                    <td>
+                                      <span className={`badge ${
+                                        st === "active" ? "badge-success" :
+                                        st === "completed" ? "badge-primary" :
+                                        st === "expired" ? "badge-danger" : "badge-warning"
+                                      }`}>{st.replace("_", " ")}</span>
+                                    </td>
+                                    <td>
+                                      <button
+                                        className="btn btn-secondary"
+                                        onClick={() => {
+                                          setAttSelectedStudent(s);
+                                          setAttCalMonth(() => {
+                                            const d = new Date();
+                                            return { year: d.getFullYear(), month: d.getMonth() };
+                                          });
+                                          setView("attendanceCalendar");
+                                        }}
+                                      >
+                                        <Calendar size={14} style={{ marginRight: 4 }} />View Calendar
+                                      </button>
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                      <div className="mobile-cards">
+                        {filtered.map((s) => {
+                          const st = computeStatus(s);
+                          return (
+                            <div key={s.id} className="data-card">
+                              <div className="data-card-row"><span className="data-card-label"><User size={14} /></span><span className="data-card-value">{s.name}</span></div>
+                              <div className="data-card-row"><span className="data-card-label"><BookOpen size={14} /></span><span className="data-card-value">{s.course}</span></div>
+                              <div className="data-card-row"><span className="data-card-label"><Gauge size={14} /></span><span className="data-card-value">{s.trainingProgress || 0}/{getCourseTotalClasses(s.course, s.totalClasses)}</span></div>
+                              <div className="data-card-row"><span className="data-card-label">
+                                <span className={`badge ${
+                                  st === "active" ? "badge-success" :
+                                  st === "completed" ? "badge-primary" :
+                                  st === "expired" ? "badge-danger" : "badge-warning"
+                                }`}>{st.replace("_", " ")}</span>
+                              </span></div>
+                              <button
+                                className="btn btn-secondary"
+                                style={{ width: "100%", marginTop: 8 }}
+                                onClick={() => {
+                                  setAttSelectedStudent(s);
+                                  setAttCalMonth(() => {
+                                    const d = new Date();
+                                    return { year: d.getFullYear(), month: d.getMonth() };
+                                  });
+                                  setView("attendanceCalendar");
+                                }}
+                              >
+                                <Calendar size={14} style={{ marginRight: 4 }} />View Calendar
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()
+              )}
+            </div>
+          )}
+
+          {view === "attendanceCalendar" && attSelectedStudent && (
+            <AttendanceCalendar
+              student={attSelectedStudent}
+              onBack={() => { setView("attendance"); setAttSelectedStudent(null); }}
+            />
           )}
         </main>
       </div>

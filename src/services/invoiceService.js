@@ -31,10 +31,14 @@ function fmtMoney(n) {
   return "Rs. " + Number(n || 0).toLocaleString("en-IN");
 }
 
-export async function generateInvoicePDF(student) {
+export async function generateInvoicePDF(student, _teachers, branchName) {
   await getNextInvoiceNumber();
   const docPdf = new jsPDF({ unit: "mm", format: "a4" });
   const pw = 210, ph = 297, m = 15;
+
+  const schoolAddress = (branchName && SCHOOL.branchAddresses[branchName]) || SCHOOL.address;
+  const schoolPhone = (branchName && SCHOOL.branchPhones?.[branchName]) || SCHOOL.phone;
+  const schoolEmail = (branchName && SCHOOL.branchEmails?.[branchName]) || SCHOOL.email;
 
   let dev = false;
   try {
@@ -75,30 +79,37 @@ export async function generateInvoicePDF(student) {
 
   docPdf.setFont("helvetica", "bold");
   docPdf.setFontSize(18);
-  docPdf.text("NEW BHARATIS DRIVING SCHOOL", pw / 2, 30, { align: "center" });
+  docPdf.text("NEW BHARATIS DRIVING SCHOOL", pw / 2, 46, { align: "center" });
 
   docPdf.setFont("helvetica", "normal");
-  docPdf.setFontSize(11);
-  docPdf.text(SCHOOL.address, pw / 2, 42, { align: "center" });
+  docPdf.setFontSize(9);
+
+  const addrLines = docPdf.splitTextToSize(schoolAddress, pw - 2 * m);
+  docPdf.text(addrLines, pw / 2, 54, { align: "center" });
+  const addrHeight = addrLines.length * 4;
+
+  docPdf.setFontSize(9);
+  docPdf.text("Ph: " + schoolPhone + "  |  Email: " + schoolEmail, pw / 2, 54 + addrHeight + 2, { align: "center" });
 
   docPdf.setDrawColor(0, 0, 0);
   docPdf.setLineWidth(0.6);
-  docPdf.line(m, 50, pw - m, 50);
+  docPdf.line(m, 54 + addrHeight + 8, pw - m, 54 + addrHeight + 8);
 
   docPdf.setFont("helvetica", "bold");
   docPdf.setFontSize(22);
-  docPdf.text("FORM 14", pw / 2, 62, { align: "center" });
+  const form14Y = 54 + addrHeight + 20;
+  docPdf.text("FORM 14", pw / 2, form14Y, { align: "center" });
 
   docPdf.setFont("helvetica", "normal");
   docPdf.setFontSize(10);
-  docPdf.text("(See Rule 27 a & c)", pw / 2, 70, { align: "center" });
-  docPdf.text("Register showing the enrolments of trainee(s) in the Driving School establishment", pw / 2, 78, { align: "center" });
+  docPdf.text("(See Rule 27 a & c)", pw / 2, form14Y + 8, { align: "center" });
+  docPdf.text("Register showing the enrolments of trainee(s) in the Driving School establishment", pw / 2, form14Y + 16, { align: "center" });
 
   docPdf.setLineWidth(0.6);
-  docPdf.line(m, 82, pw - m, 82);
+  docPdf.line(m, form14Y + 20, pw - m, form14Y + 20);
 
   const photoX = pw - m - 35;
-  const photoY = 86;
+  const photoY = form14Y + 24;
   const photoW = 35;
   const photoH = 45;
 
@@ -129,7 +140,7 @@ export async function generateInvoicePDF(student) {
     docPdf.text(text, x, y);
   }
 
-  let y = 92;
+  let y = photoY + photoH + 4;
 
   const dayTime = student.batch === "Morning" ? (student.batchTime || "").replace(/\s*AM\s*/g, "").trim() : "";
   const nightTime = student.batch === "Evening" ? (student.batchTime || "").replace(/\s*PM\s*/g, "").trim() : "";
@@ -229,62 +240,62 @@ export async function generateInvoicePDF(student) {
 
   docPdf.addPage();
 
-  const dFont = dev ? "NotoSansDevanagari" : "helvetica";
-
-  docPdf.setFont(dFont, "bold");
+  docPdf.setFont("helvetica", "bold");
   docPdf.setFontSize(16);
-  docPdf.text("नियम व अटी", pw / 2, 25, { align: "center" });
+  docPdf.text("Terms and Conditions", pw / 2, 25, { align: "center" });
 
-  docPdf.setFont(dFont, "normal");
-  docPdf.setFontSize(11);
+  docPdf.setFont("helvetica", "normal");
+  docPdf.setFontSize(10);
 
   const rules = [
-    "१. एकदा भरलेली फी कोणत्याही कारणास्तव परत किंवा",
-    "    दुसऱ्याच्या नावावर केली जाणार नाही.",
-    "२. २५ दिवसांचे ट्रेनिंग ४० दिवसात पूर्ण न झाल्यास ज्यादा फी भरावी लागेल.",
-    "३. लर्निंग लायसन्स काढल्यानंतर ट्रेनिंग चालू होईल.",
-    "४. फी ची रक्कम भरल्यानंतर ट्रेनिंगसाठी वेळेवर उपस्थित राहण्याची",
-    "    जबाबदारी उमेदवारावर राहील.",
-    "५. शिकाऊ लायसन्स काढल्यावर ३० दिवसानंतर",
-    "    पक्क्या लायसन्स करीता ऑफिसमध्ये येऊन भेटणे.",
-    "६. शिकाऊ लायसन्सच्या परीक्षेसाठी वाहतुकीचे नियम व चिन्हांचा",
-    "    अभ्यास करणे आवश्यक आहे.",
-    "७. पक्क्या लायसन्सकरिता ड्रायव्हिंग परीक्षा पास झाल्यानंतर",
-    "    ड्रायव्हिंग लायसन्स एक महिन्याच्या आत पोस्टाने घरपोच येईल.",
-    "८. पक्के लायसन्स पोस्टाने घरी येत असल्याने आपण",
-    "    दिलेल्या पत्याचे पुरावे योग्य असणे आवश्यक आहे.",
-    "९. लायसन्स घरी आले नाही तर त्याची सर्व जबाबदारी",
-    "    विद्यार्थ्यांची असेल.",
+    "1) Once paid, the fee will not be refunded or transferred to another",
+    "   person for any reason.",
+    "2) If the 25-day training is not completed within 40 days,",
+    "   the additional fee will have to be paid.",
+    "3) The training will start after the learning license is issued.",
+    "4) After paying the fee, the candidate will be responsible for",
+    "   attending the training on time.",
+    "5) After 30 days of issuing the learning license, come to the office",
+    "   for a permanent license.",
+    "6) It is necessary to study traffic rules and signs for the learning",
+    "   license exam.",
+    "7) After passing the driving test for a permanent license, the driving",
+    "   license will be delivered to your home by post within a month.",
+    "8) Since the permanent license is delivered to your home by post,",
+    "   the proof of the address you have provided must be correct.",
+    "9) If the license does not arrive at your home, all responsibility",
+    "   will be on the student.",
   ];
 
   const rtoLines = [
-    "-----------------------------------------------------------------",
-    "R.T.O. ला येत असताना सर्व ओरिजनल पेपर्स सोबत घेऊन येणे आवश्यक आहे",
-    "१. लर्निंग लायसन्स साठी :",
-    "    १. संगमब्रीज R.T.O. जुना बाजार जवळ, मंगळवार पेठ, पुणे.",
-    "    २. वेळ : दुपारी १ वाजता आल्यानंतर संध्याकाळी ५ वाजेपर्यंतचा",
-    "        वेळ काढुन यावे",
-    "२. पक्क्या लायसन्स साठी :",
-    "    १. फक्त २ व्हिलर : फुले नगर, विश्रांतवाडी, आर.टी.ओ.,",
-    "        आळंदी रोड, पुणे.",
-    "    २. २ व्हिलर व ४ व्हिलर : नाशिकफाटा, वल्लभनगर एसटी स्टैंड,",
-    "        हॉटेल कलासागर समोर, IDTR R.T.O. कासारवाडी पुणे.",
-    "        वेळ : सकाळी ७ वा. आल्यानंतर संध्या. ५ वाजेपर्यंतचा",
-    "        वेळ काढुन यावे.",
+    "",
+    "* It is necessary to bring all the original papers with you while",
+    "  coming to R.T.O.",
+    "",
+    "  For Learning License :",
+    "  Sangambridge R.T.O. Near Juna Bazar, Mangalwar Peth, Pune.",
+    "  Time : After arriving at 1 pm, leave time till 5 pm.",
+    "",
+    "  For Permanent License :",
+    "  Only 2 wheelers : Phule Nagar, Vishrantwadi, R.T.O.,",
+    "                     Alandi Road, Pune.",
+    "  2 wheelers and 4 wheelers : Nashikphata, Vallabhnagar ST Stand,",
+    "  in front of Hotel Kalasagar, IDTR R.T.O. Kasarwadi Pune.",
+    "  Time : After arriving at 7 am, leave time till 5 pm.",
   ];
 
-  let ry = 40;
-  docPdf.setFont(dFont, "normal");
-  docPdf.setFontSize(11);
+  let ry = 38;
+  docPdf.setFont("helvetica", "normal");
+  docPdf.setFontSize(10);
 
   for (const rule of rules) {
     docPdf.text(rule, m, ry);
-    ry += 6.5;
+    ry += 5.5;
   }
 
   for (const line of rtoLines) {
     docPdf.text(line, m, ry);
-    ry += 6.5;
+    ry += 5.5;
   }
 
   ry += 12;

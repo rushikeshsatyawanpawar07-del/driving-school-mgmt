@@ -12,9 +12,19 @@ const SCHOOL = {
     branch_vadgaon: "VG",
   },
   branchAddresses: {
-    Dhayari: "Shop No 01, NEW BHARATIS MOTOR DRIVING SCHOOL, Galaxy Corner, S No 12/2A/1/16, near Kailas jeevan, Sterling Nisarga II, Dhayari, Pune, Maharashtra 411041",
-    Kirkatwadi: "BHARATIS MOTOR DRIVING SCHOOL, Kolhewadi, Pune, Maharashtra 411024",
-    Vadgaon: "SHOP NO 02 S NO 55, NEW BHARATIS MOTOR DRIVING SCHOOL, SADHANA ARKED, 56/1/1, Kudale Baug, Vadgaon Budruk, Pune, Maharashtra 411041",
+    Dhayari: "Shop No. 01, Galaxy Corner, Survey No. 12/2A/1/16, Near Kailash Jeevan, Sterling Nisargad, Dhayari, Maharashtra Pune 411041",
+    Kirkatwadi: "Shop No. 02 Amrita Vihar B Wing Gulabrao Nagar Kolhewadi - Kirkitwadi Sinhagad Road Pune 411024",
+    Vadgaon: "Shop No. 02 S No. 55, Sadhana Arcade, 56/1/1, Near NSG Crown Building, Kudale Bagh, Vadgaon Budruk, Pune, Maharashtra 411041",
+  },
+  branchPhones: {
+    Dhayari: "9762222203",
+    Kirkatwadi: "9762222203",
+    Vadgaon: "9762222203",
+  },
+  branchEmails: {
+    Dhayari: "bharatismotordrivingschool@gmail.com",
+    Kirkatwadi: "bharatismotordrivingschool@gmail.com",
+    Vadgaon: "bharatismotordrivingschool@gmail.com",
   },
   currency: "Rs. ",
   locale: "en-IN",

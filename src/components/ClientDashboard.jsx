@@ -7,9 +7,9 @@ import { useAuth } from "../context/AuthContext";
 import { getStudentByAuthUid } from "../services/studentService";
 import { addComplaint } from "../services/complaintService";
 import { getSchedulesForStudent } from "../services/scheduleService";
-import { Car, LayoutDashboard, Calendar, ClipboardList, Wallet, BadgeAlert, CreditCard, GraduationCap, Phone, ChevronLeft, ChevronRight, MessageCircle, Clock, CalendarCheck } from "lucide-react";
+import { Car, LayoutDashboard, Calendar, ClipboardList, Wallet, BadgeAlert, CreditCard, GraduationCap, Phone, ChevronLeft, ChevronRight, MessageCircle, Clock, CalendarCheck, CheckCircle } from "lucide-react";
 import { SCHOOL, TRAINING_DAYS, getCourseTotalClasses } from "../config/schoolConfig";
-import { computeStatus } from "../services/attendanceService";
+import { getPendingConfirmations, confirmAttendance, autoConfirmPending, computeStatus, syncProgress } from "../services/attendanceService";
 
 export default function ClientDashboard() {
   const { user } = useAuth();
@@ -27,13 +27,22 @@ export default function ClientDashboard() {
   const [complaintForm, setComplaintForm] = useState({ targetType: "Teacher", targetName: "", message: "" });
   const [complaintSent, setComplaintSent] = useState(false);
   const [tomorrowSchedule, setTomorrowSchedule] = useState(null);
+  const [pendingConfirmations, setPendingConfirmations] = useState([]);
+  const [confirmedIds, setConfirmedIds] = useState([]);
+  const [notePopup, setNotePopup] = useState(null);
 
   useEffect(() => {
     const load = async () => {
       setLoading(true);
       try {
         const mine = await getStudentByAuthUid(user?.uid);
-        setStudent(mine);
+        if (mine) {
+          await syncProgress(mine.id).catch(() => {});
+          const fresh = await getStudentByAuthUid(user?.uid);
+          setStudent(fresh || mine);
+        } else {
+          setStudent(null);
+        }
         if (mine) {
           const tomorrow = new Date();
           tomorrow.setDate(tomorrow.getDate() + 1);
@@ -44,6 +53,13 @@ export default function ClientDashboard() {
           } catch { /* no schedule */ }
         }
         if (user?.uid) {
+          await autoConfirmPending().catch(() => {});
+          const pendSnap = await getDocs(query(
+            collection(db, "attendance"),
+            where("clientAuthUid", "==", user.uid),
+            where("status", "==", "pending")
+          ));
+          setPendingConfirmations(pendSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
           const snap = await getDocs(query(
             collection(db, "attendance"),
             where("clientAuthUid", "==", user.uid)
@@ -59,6 +75,23 @@ export default function ClientDashboard() {
   const handleLogout = async () => {
     await signOut(auth);
     navigate("/login", { replace: true });
+  };
+
+  const handleConfirmAttendance = async (attendanceId) => {
+    const record = pendingConfirmations.find((r) => r.id === attendanceId);
+    setPendingConfirmations((prev) => prev.filter((r) => r.id !== attendanceId));
+    setConfirmedIds((prev) => [...prev, attendanceId]);
+    if (record && student) {
+      const wasPresent = record.present;
+      const kmDays = Math.round((Number(record.km) || 5) / 5);
+      const current = Number(student.trainingProgress) || 0;
+      setStudent({ ...student, trainingProgress: wasPresent ? current + kmDays : Math.max(current - kmDays, 0) });
+    }
+    try {
+      await confirmAttendance(attendanceId);
+    } catch (e) {
+      console.error("Confirm failed:", e);
+    }
   };
 
   const handleSubmitComplaint = async (e) => {
@@ -252,6 +285,53 @@ export default function ClientDashboard() {
                 </div>
               )}
 
+              {pendingConfirmations.length > 0 && (
+                <div className="card" style={{ borderLeft: "4px solid #F59E0B" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16 }}>
+                    <BadgeAlert size={22} style={{ color: "#F59E0B" }} />
+                    <h3 style={{ margin: 0 }}>Attendance Confirmation Required</h3>
+                  </div>
+                  <p style={{ fontSize: 13, color: "var(--gray-500)", marginBottom: 16 }}>
+                    Your teacher has marked your attendance. Please confirm to proceed.
+                  </p>
+                  {pendingConfirmations.map((rec) => (
+                    <div key={rec.id} style={{
+                      display: "flex", alignItems: "center", justifyContent: "space-between",
+                      padding: "14px 16px", borderRadius: 10, marginBottom: 8,
+                      background: "var(--gray-50, #f9fafb)", border: "1px solid var(--gray-200, #e5e7eb)",
+                      flexWrap: "wrap", gap: 12,
+                    }}>
+                      <div>
+                        <div style={{ fontWeight: 600, fontSize: 15 }}>
+                          {rec.date}
+                        </div>
+                        <div style={{ fontSize: 13, color: "var(--gray-500)", marginTop: 2 }}>
+                          Marked as: <span style={{ fontWeight: 600, color: rec.present ? "#059669" : "#DC2626" }}>
+                            {rec.present ? "Present" : "Absent"}
+                          </span>
+                        </div>
+                      </div>
+                      <button
+                        className="btn btn-primary"
+                        style={{ fontSize: 13, padding: "8px 20px" }}
+                        onClick={() => handleConfirmAttendance(rec.id)}
+                      >
+                        Confirm
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {confirmedIds.length > 0 && (
+                <div className="card" style={{ borderLeft: "4px solid #059669", background: "#f0fdf4" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <CheckCircle size={20} style={{ color: "#059669" }} />
+                    <span style={{ fontWeight: 600, color: "#059669" }}>Thank you! Your attendance has been confirmed.</span>
+                  </div>
+                </div>
+              )}
+
               <div className="stats-grid">
                 <div className="stat-card">
                   <div className="stat-icon stat-icon-blue"><Calendar size={24} /></div>
@@ -382,11 +462,34 @@ export default function ClientDashboard() {
                         aspectRatio: "1", display: "flex", alignItems: "center", justifyContent: "center",
                         borderRadius: 8, fontSize: 13, fontWeight: isToday ? 700 : 400,
                         background: bg, color, border: isToday ? "2px solid #2563EB" : "1px solid #E5E7EB",
-                        cursor: "default", transition: "all 0.15s",
+                        cursor: record?.kmNote ? "pointer" : "default", transition: "all 0.15s",
+                        position: "relative",
                       }}
                       title={isMonday ? "Holiday (Monday)" : record ? (record.present ? "Present" : "Absent") : ""}
+                      onClick={() => { if (record?.kmNote) setNotePopup({ date: dateStr, note: record.kmNote, km: record.km }); }}
                       >
                         {d}
+                        {record?.km > 5 && (
+                          <span style={{
+                            position: "absolute", top: 1, right: 1,
+                            fontSize: 8, fontWeight: 700, lineHeight: 1,
+                            background: "rgba(255,255,255,0.9)", color: "#059669",
+                            borderRadius: 4, padding: "1px 3px",
+                          }}>
+                            +{record.km / 5 - 1}
+                          </span>
+                        )}
+                        {record?.kmNote && (
+                          <span
+                            style={{
+                              position: "absolute", bottom: 1, right: 1,
+                              fontSize: 7, lineHeight: 1, cursor: "pointer",
+                            }}
+                            title={record.kmNote}
+                          >
+                            💬
+                          </span>
+                        )}
                       </div>
                     );
                   }
@@ -416,6 +519,19 @@ export default function ClientDashboard() {
                       computeStatus(student) === "completed" ? "badge-primary" :
                       computeStatus(student) === "expired" ? "badge-danger" : "badge-warning"
                     }`}>{computeStatus(student).replace("_", " ")}</span>
+                  </div>
+                )}
+                {notePopup && (
+                  <div style={{
+                    marginTop: 12, padding: 12, background: "#EEF2FF", borderRadius: 8,
+                    fontSize: 13, lineHeight: 1.6, border: "1px solid #C7D2FE", position: "relative",
+                  }}>
+                    <button onClick={() => setNotePopup(null)} style={{
+                      position: "absolute", top: 6, right: 8, background: "none",
+                      border: "none", fontSize: 16, cursor: "pointer", color: "#6B7280",
+                    }}>×</button>
+                    <strong>📝 {notePopup.date}</strong> — {notePopup.km}km<br />
+                    <span style={{ color: "#4338CA" }}>{notePopup.note}</span>
                   </div>
                 )}
               </div>

@@ -7,7 +7,7 @@ import { useAuth } from "../context/AuthContext";
 import { useNotification } from "../context/NotificationContext";
 import { useBranch } from "../context/BranchContext";
 import { getStudentsByTeacher } from "../services/studentService";
-import { markAttendance, startTraining, isMonday, computeStatus } from "../services/attendanceService";
+import { markAttendance, startTraining, isMonday, computeStatus, autoConfirmPending, syncProgress } from "../services/attendanceService";
 import { LayoutDashboard, Users, ClipboardList, Calendar, Car, Phone, User, BookOpen, Wallet, Play, AlertTriangle } from "lucide-react";
 import { SCHOOL, TRAINING_DAYS, VALIDITY_DAYS, getCourseTotalClasses } from "../config/schoolConfig";
 
@@ -27,12 +27,18 @@ export default function TeacherDashboard() {
   const [teacherData, setTeacherData] = useState(null);
   const [startTrainingStudent, setStartTrainingStudent] = useState(null);
   const [trainingStartDate, setTrainingStartDate] = useState(new Date().toISOString().split("T")[0]);
+  const [kmValues, setKmValues] = useState({});
+  const [kmNotes, setKmNotes] = useState({});
+  const KM_OPTIONS = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50];
 
   const loadStudents = useCallback(async () => {
     setLoading(true);
       try {
         const data = user?.uid ? await getStudentsByTeacher(user.uid, selectedBranch?.id) : [];
         setStudents(data);
+        await Promise.all(data.map((s) => syncProgress(s.id).catch(() => {})));
+        const fresh = user?.uid ? await getStudentsByTeacher(user.uid, selectedBranch?.id) : [];
+        setStudents(fresh);
       } catch { addNotification("Failed to load students", "error"); }
     setLoading(false);
   }, [addNotification, user, selectedBranch]);
@@ -56,6 +62,7 @@ export default function TeacherDashboard() {
     const loadAttendance = async () => {
       if (!students.length) return;
       try {
+        await autoConfirmPending().catch(() => {});
         const q = query(
           collection(db, "attendance"),
           where("date", "==", selectedDate)
@@ -64,7 +71,7 @@ export default function TeacherDashboard() {
         const map = {};
         snap.docs.forEach((d) => {
           const data = d.data();
-          map[data.studentId] = data.present;
+          map[data.studentId] = { present: data.present, status: data.status || "confirmed", km: data.km || 5 };
         });
         setAttendanceMap(map);
       } catch { setAttendanceMap({}); }
@@ -84,10 +91,12 @@ export default function TeacherDashboard() {
 
   const handleAttendance = async (studentId, present) => {
     setMarkingId(studentId);
+    const km = kmValues[studentId] || 5;
+    const kmNote = kmNotes[studentId] || "";
     try {
-      await markAttendance(studentId, selectedDate, present, teacherData?.branchId);
-      setAttendanceMap((prev) => ({ ...prev, [studentId]: present }));
-      addNotification(`Marked ${present ? "present" : "absent"}`);
+      await markAttendance(studentId, selectedDate, present, teacherData?.branchId, km, kmNote);
+      setAttendanceMap((prev) => ({ ...prev, [studentId]: { present, status: "pending", km } }));
+      addNotification(`Attendance sent for confirmation (${km}km)`);
     } catch { addNotification("Failed to mark attendance", "error"); }
     setMarkingId(null);
   };
@@ -305,6 +314,7 @@ export default function TeacherDashboard() {
                         <th>Name</th>
                         <th>Course</th>
                         <th>Progress</th>
+                        <th>KM</th>
                         <th>Status</th>
                         <th>Action</th>
                       </tr>
@@ -318,6 +328,30 @@ export default function TeacherDashboard() {
                           <td className="td-name">{s.name}</td>
                           <td><span className="badge badge-course td-course" title={s.course}>{s.course}</span></td>
 <td className="td-attendance">{tProgress}/{getCourseTotalClasses(s.course, s.totalClasses)}</td>
+                          <td style={{ minWidth: 140 }}>
+                            {tStatus === "active" && !attendanceMap[s.id]?.status && (
+                              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                                <select
+                                  value={kmValues[s.id] || 5}
+                                  onChange={(e) => setKmValues((prev) => ({ ...prev, [s.id]: Number(e.target.value) }))}
+                                  style={{ padding: "4px 6px", border: "1px solid var(--gray-300)", borderRadius: 6, fontSize: 12, fontFamily: "var(--font)", background: "white" }}
+                                >
+                                  {KM_OPTIONS.map((k) => (
+                                    <option key={k} value={k}>{k}km{k === 5 ? " (1 day)" : ` (+${k / 5 - 1})`}</option>
+                                  ))}
+                                </select>
+                                <input
+                                  placeholder="Note..."
+                                  value={kmNotes[s.id] || ""}
+                                  onChange={(e) => setKmNotes((prev) => ({ ...prev, [s.id]: e.target.value }))}
+                                  style={{ padding: "3px 6px", border: "1px solid var(--gray-200)", borderRadius: 4, fontSize: 11, fontFamily: "var(--font)" }}
+                                />
+                              </div>
+                            )}
+                            {attendanceMap[s.id]?.km && attendanceMap[s.id]?.km > 5 && (
+                              <span className="badge badge-success" style={{ fontSize: 11 }}>{attendanceMap[s.id].km}km</span>
+                            )}
+                          </td>
                           <td className="td-status">
                             {tStatus === "not_started" ? (
                               <span className="badge badge-warning">Not Started</span>
@@ -335,22 +369,32 @@ export default function TeacherDashboard() {
                                 <Play size={14} /> Start Training
                               </button>
                             ) : tStatus === "active" ? (
-                              <div className="action-btns attendance-actions">
-                                <button
-                                  className="btn btn-sm btn-success"
-                                  disabled={markingId === s.id || isMonday(selectedDate)}
-                                  onClick={() => handleAttendance(s.id, true)}
-                                >
-                                  Present
-                                </button>
-                                <button
-                                  className="btn btn-sm btn-danger"
-                                  disabled={markingId === s.id || isMonday(selectedDate)}
-                                  onClick={() => handleAttendance(s.id, false)}
-                                >
-                                  Absent
-                                </button>
-                              </div>
+                              attendanceMap[s.id]?.status === "pending" ? (
+                                <span className="badge badge-warning" style={{ fontSize: 12, padding: "4px 10px" }}>
+                                  ⏳ Pending Confirmation ({attendanceMap[s.id]?.present ? "Present" : "Absent"})
+                                </span>
+                              ) : attendanceMap[s.id]?.status === "confirmed" ? (
+                                <span className={`badge ${attendanceMap[s.id]?.present ? "badge-success" : "badge-danger"}`} style={{ fontSize: 12, padding: "4px 10px" }}>
+                                  {attendanceMap[s.id]?.present ? "✅ Present" : "❌ Absent"}
+                                </span>
+                              ) : (
+                                <div className="action-btns attendance-actions">
+                                  <button
+                                    className="btn btn-sm btn-success"
+                                    disabled={markingId === s.id || isMonday(selectedDate)}
+                                    onClick={() => handleAttendance(s.id, true)}
+                                  >
+                                    Present
+                                  </button>
+                                  <button
+                                    className="btn btn-sm btn-danger"
+                                    disabled={markingId === s.id || isMonday(selectedDate)}
+                                    onClick={() => handleAttendance(s.id, false)}
+                                  >
+                                    Absent
+                                  </button>
+                                </div>
+                              )
                             ) : tStatus === "completed" ? (
                               <span className="badge badge-success">✅ Completed</span>
                             ) : (

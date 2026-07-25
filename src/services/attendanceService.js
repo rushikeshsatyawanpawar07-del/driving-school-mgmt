@@ -1,7 +1,7 @@
 import { TRAINING_DAYS, VALIDITY_DAYS, getCourseTotalClasses } from "../config/schoolConfig";
 import { checkCourseCompletion } from "./licenseReminderService";
 import { db } from "../firebase";
-import { doc, getDoc, getDocs, updateDoc, addDoc, collection, query, where, serverTimestamp } from "firebase/firestore";
+import { doc, getDoc, getDocs, getDocsFromServer, updateDoc, addDoc, collection, query, where, serverTimestamp, writeBatch } from "firebase/firestore";
 
 const ATTENDANCE = "attendance";
 const STUDENTS = "students";
@@ -38,7 +38,23 @@ export async function startTraining(studentId, startDate) {
   });
 }
 
-export async function markAttendance(studentId, date, present, branchId) {
+async function recalcProgress(studentId, student) {
+  const totalClasses = getCourseTotalClasses(student.course, student.totalClasses);
+  const snap = await getDocs(query(collection(db, ATTENDANCE), where("studentId", "==", studentId)));
+  const presentDays = snap.docs.filter((d) => {
+    const data = d.data();
+    return data.present === true && (data.status === "confirmed" || !data.status);
+  }).length;
+  const newProgress = Math.min(presentDays, totalClasses);
+  const newStatus = newProgress >= totalClasses ? "completed" : computeStatus({ ...student, trainingProgress: newProgress });
+  await updateDoc(doc(db, STUDENTS, studentId), {
+    trainingProgress: newProgress,
+    trainingStatus: newStatus,
+  });
+  checkCourseCompletion(studentId).catch(() => {});
+}
+
+export async function markAttendance(studentId, date, present, branchId, km = 5, kmNote = "") {
   if (isMonday(date)) throw new Error("Mondays are holidays. Cannot mark attendance.");
 
   const studentSnap = await getDoc(doc(db, STUDENTS, studentId));
@@ -47,46 +63,110 @@ export async function markAttendance(studentId, date, present, branchId) {
 
   if (!student.trainingStartDate) throw new Error("Training has not started yet.");
 
-  const totalClasses = getCourseTotalClasses(student.course, student.totalClasses);
   const status = computeStatus(student);
   if (status === "completed") throw new Error("Course already completed.");
   if (status === "expired") throw new Error("Training validity expired. Penalty required.");
 
-  const q = query(
-    collection(db, ATTENDANCE),
-    where("studentId", "==", studentId)
-  );
+  const q = query(collection(db, ATTENDANCE), where("studentId", "==", studentId));
   const snap = await getDocs(q);
   const todaysRecord = snap.docs.find((d) => d.data().date === date);
 
+  const kmData = { km: Number(km) || 5, kmNote: kmNote || "" };
+
   if (todaysRecord) {
-    await updateDoc(doc(db, ATTENDANCE, todaysRecord.id), { present, branchId: branchId || null });
+    await updateDoc(doc(db, ATTENDANCE, todaysRecord.id), {
+      present,
+      status: "pending",
+      markedAt: serverTimestamp(),
+      branchId: branchId || null,
+      ...kmData,
+    });
   } else {
     await addDoc(collection(db, ATTENDANCE), {
-      studentId, date, present, branchId: branchId || null, clientAuthUid: student.clientAuthUid || null,
+      studentId, date, present, branchId: branchId || null,
+      clientAuthUid: student.clientAuthUid || null,
+      status: "pending",
+      markedAt: serverTimestamp(),
       createdAt: serverTimestamp(),
+      ...kmData,
     });
   }
+}
 
-  let presentDays;
-  if (todaysRecord) {
-    presentDays = snap.docs.filter((d) => {
-      if (d.id === todaysRecord.id) return present;
-      return d.data().present === true;
-    }).length;
+export async function confirmAttendance(attendanceId) {
+  const attSnap = await getDoc(doc(db, ATTENDANCE, attendanceId));
+  if (!attSnap.exists()) throw new Error("Attendance record not found");
+  const att = attSnap.data();
+
+  await updateDoc(doc(db, ATTENDANCE, attendanceId), {
+    status: "confirmed",
+    confirmedAt: serverTimestamp(),
+  });
+
+  const studentSnap = await getDoc(doc(db, STUDENTS, att.studentId));
+  if (!studentSnap.exists()) return;
+  const student = studentSnap.data();
+  const totalClasses = getCourseTotalClasses(student.course, student.totalClasses);
+  const currentProgress = Number(student.trainingProgress) || 0;
+  const kmDays = Math.round((Number(att.km) || 5) / 5);
+
+  let newProgress;
+  if (att.present) {
+    newProgress = Math.min(currentProgress + kmDays, totalClasses);
   } else {
-    presentDays = snap.docs.filter((d) => d.data().present === true).length + (present ? 1 : 0);
+    newProgress = Math.max(currentProgress - kmDays, 0);
   }
 
-  const newProgress = Math.min(presentDays, totalClasses);
   const newStatus = newProgress >= totalClasses ? "completed" : computeStatus({ ...student, trainingProgress: newProgress });
-
-  await updateDoc(doc(db, STUDENTS, studentId), {
+  await updateDoc(doc(db, STUDENTS, att.studentId), {
     trainingProgress: newProgress,
     trainingStatus: newStatus,
   });
+}
 
-  checkCourseCompletion(studentId).catch(() => {});
+export async function autoConfirmPending() {
+  const now = new Date();
+  const cutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  const cutoffStr = cutoff.toISOString().split("T")[0];
+
+  const q = query(
+    collection(db, ATTENDANCE),
+    where("status", "==", "pending")
+  );
+  const snap = await getDocs(q);
+
+  const batch = writeBatch(db);
+  const affectedStudents = new Set();
+
+  for (const d of snap.docs) {
+    const data = d.data();
+    if (data.date <= cutoffStr) {
+      batch.update(doc(db, ATTENDANCE, d.id), {
+        status: "confirmed",
+        confirmedAt: serverTimestamp(),
+        autoConfirmed: true,
+      });
+      affectedStudents.add(data.studentId);
+    }
+  }
+
+  if (affectedStudents.size > 0) {
+    await batch.commit();
+    for (const studentId of affectedStudents) {
+      const sSnap = await getDoc(doc(db, STUDENTS, studentId));
+      if (sSnap.exists()) await recalcProgress(studentId, sSnap.data());
+    }
+  }
+}
+
+export async function getPendingConfirmations(clientAuthUid) {
+  const q = query(
+    collection(db, ATTENDANCE),
+    where("clientAuthUid", "==", clientAuthUid),
+    where("status", "==", "pending")
+  );
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
 
 export async function getAttendance(studentId, branchId) {
@@ -127,4 +207,26 @@ export async function migrateAttendanceClientAuth() {
     } catch { /* skip */ }
   }
   await Promise.all(batch);
+}
+
+export async function syncProgress(studentId) {
+  const studentSnap = await getDoc(doc(db, STUDENTS, studentId));
+  if (!studentSnap.exists()) return;
+  const student = studentSnap.data();
+  const totalClasses = getCourseTotalClasses(student.course, student.totalClasses);
+
+  const snap = await getDocsFromServer(query(collection(db, ATTENDANCE), where("studentId", "==", studentId)));
+  const presentDays = snap.docs.filter((d) => {
+    const data = d.data();
+    return data.present === true && (data.status === "confirmed" || !data.status);
+  }).length;
+
+  const newProgress = Math.min(presentDays, totalClasses);
+  if (newProgress !== (Number(student.trainingProgress) || 0)) {
+    const newStatus = newProgress >= totalClasses ? "completed" : computeStatus({ ...student, trainingProgress: newProgress });
+    await updateDoc(doc(db, STUDENTS, studentId), {
+      trainingProgress: newProgress,
+      trainingStatus: newStatus,
+    });
+  }
 }
