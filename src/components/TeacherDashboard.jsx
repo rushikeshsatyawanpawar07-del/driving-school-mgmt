@@ -140,6 +140,9 @@ export default function TeacherDashboard() {
           <button className="logout-btn sidebar-logout" onClick={handleLogout}>
             Logout
           </button>
+          <div style={{ fontSize: 13, color: "#000", textAlign: "center", marginTop: 10, lineHeight: 1.5, fontWeight: 600 }}>
+            📞 For any queries or support, call:<br /><strong style={{ color: "#000", fontSize: 14 }}>9579252561</strong>
+          </div>
         </div>
       </aside>
 
