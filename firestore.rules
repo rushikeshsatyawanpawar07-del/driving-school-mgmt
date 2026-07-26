@@ -70,7 +70,7 @@ service cloud.firestore {
         (isClient() && resource.data.clientAuthUid == request.auth.uid)
       );
       allow create: if isOwner() || (isReceptionistOrAuth() && request.resource.data.branchId == getReceptionistBranch(request.auth.uid));
-      allow update: if isOwner() || (isTeacher() && resource.data.assignedTeacherId == request.auth.uid && isTeacherForBranch(resource.data.branchId)) || (isReceptionistOrAuth() && resource.data.branchId == getReceptionistBranch(request.auth.uid));
+      allow update: if isOwner() || (isTeacher() && resource.data.assignedTeacherId == request.auth.uid && isTeacherForBranch(resource.data.branchId)) || (isReceptionistOrAuth() && resource.data.branchId == getReceptionistBranch(request.auth.uid)) || (isClient() && resource.data.clientAuthUid == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['trainingProgress', 'trainingStatus']));
       allow delete: if isOwner();
     }
 
