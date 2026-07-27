@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { signInWithEmailAndPassword } from "firebase/auth";
+import { signInWithEmailAndPassword, sendPasswordResetEmail } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import { useBranch } from "../context/BranchContext";
@@ -25,6 +25,11 @@ export default function LoginPage() {
   const [pendingRole, setPendingRole] = useState(null);
   const [branchOptions, setBranchOptions] = useState([]);
   const [selectingBranch, setSelectingBranch] = useState(false);
+  const [showForgot, setShowForgot] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState("");
+  const [forgotMsg, setForgotMsg] = useState("");
+  const [forgotErr, setForgotErr] = useState("");
+  const [forgotLoading, setForgotLoading] = useState(false);
 
   useEffect(() => {
     if (pendingUser && branchOptions.length === 1) {
@@ -126,6 +131,29 @@ export default function LoginPage() {
     }
   };
 
+  const handleForgotPassword = async (e) => {
+    e.preventDefault();
+    setForgotMsg("");
+    setForgotErr("");
+    if (!forgotEmail) {
+      setForgotErr("Please enter your email.");
+      return;
+    }
+    setForgotLoading(true);
+    try {
+      await sendPasswordResetEmail(auth, forgotEmail);
+      setForgotMsg("Password reset email sent! Check your inbox.");
+    } catch (err) {
+      if (err.code === "auth/user-not-found") {
+        setForgotErr("No account found with this email.");
+      } else {
+        setForgotErr(err.message || "Failed to send reset email.");
+      }
+    } finally {
+      setForgotLoading(false);
+    }
+  };
+
   if (selectingBranch) {
     return (
       <div className="login-page">
@@ -208,8 +236,53 @@ export default function LoginPage() {
           <button type="submit" className="login-btn" disabled={loading}>
             {loading ? "Signing in..." : "Sign In"}
           </button>
+
+          {selectedRole !== "client" && (
+            <div style={{ textAlign: "center", marginTop: 12 }}>
+              <button
+                type="button"
+                onClick={() => { setShowForgot(true); setForgotEmail(""); setForgotMsg(""); setForgotErr(""); }}
+                style={{ background: "none", border: "none", color: "var(--primary)", cursor: "pointer", fontSize: 14, fontWeight: 500, textDecoration: "underline" }}
+              >
+                Forgot Password?
+              </button>
+            </div>
+          )}
         </form>
       </div>
+
+      {showForgot && (
+        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999 }}>
+          <div style={{ background: "#fff", borderRadius: 12, padding: 32, width: "90%", maxWidth: 400, position: "relative" }}>
+            <button
+              onClick={() => setShowForgot(false)}
+              style={{ position: "absolute", top: 12, right: 12, background: "none", border: "none", fontSize: 22, cursor: "pointer", color: "#666" }}
+            >
+              &times;
+            </button>
+            <h3 style={{ margin: "0 0 8px" }}>Reset Password</h3>
+            <p style={{ fontSize: 14, color: "#666", margin: "0 0 16px" }}>Enter your email to receive a password reset link.</p>
+            <form onSubmit={handleForgotPassword}>
+              <input
+                type="email"
+                placeholder="you@example.com"
+                value={forgotEmail}
+                onChange={(e) => setForgotEmail(e.target.value)}
+                style={{ width: "100%", padding: "10px 12px", border: "1px solid #ddd", borderRadius: 8, fontSize: 15, boxSizing: "border-box", marginBottom: 12 }}
+              />
+              {forgotMsg && <div style={{ color: "green", fontSize: 14, marginBottom: 8 }}>{forgotMsg}</div>}
+              {forgotErr && <div className="error-message" style={{ marginBottom: 8 }}>{forgotErr}</div>}
+              <button
+                type="submit"
+                disabled={forgotLoading}
+                style={{ width: "100%", padding: 12, background: "var(--primary)", color: "#fff", border: "none", borderRadius: 8, fontSize: 15, fontWeight: 600, cursor: forgotLoading ? "wait" : "pointer" }}
+              >
+                {forgotLoading ? "Sending..." : "Send Reset Link"}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
