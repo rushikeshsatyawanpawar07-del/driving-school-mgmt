@@ -237,17 +237,15 @@ export default function LoginPage() {
             {loading ? "Signing in..." : "Sign In"}
           </button>
 
-          {selectedRole !== "client" && (
-            <div style={{ textAlign: "center", marginTop: 12 }}>
-              <button
-                type="button"
-                onClick={() => { setShowForgot(true); setForgotEmail(""); setForgotMsg(""); setForgotErr(""); }}
-                style={{ background: "none", border: "none", color: "var(--primary)", cursor: "pointer", fontSize: 14, fontWeight: 500, textDecoration: "underline" }}
-              >
-                Forgot Password?
-              </button>
-            </div>
-          )}
+          <div style={{ textAlign: "center", marginTop: 12 }}>
+            <button
+              type="button"
+              onClick={() => { setShowForgot(true); setForgotEmail(""); setForgotMsg(""); setForgotErr(""); }}
+              style={{ background: "none", border: "none", color: "var(--primary)", cursor: "pointer", fontSize: 14, fontWeight: 500, textDecoration: "underline" }}
+            >
+              Forgot Password?
+            </button>
+          </div>
         </form>
       </div>
 
