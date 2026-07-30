@@ -5,7 +5,7 @@ import { collection, query, where, getDocs } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import { useAuth } from "../context/AuthContext";
 import { getStudentByAuthUid } from "../services/studentService";
-import { addComplaint } from "../services/complaintService";
+import { addComplaint, subscribeClientComplaints, markReplyRead } from "../services/complaintService";
 import { getSchedulesForStudent } from "../services/scheduleService";
 import { Car, LayoutDashboard, Calendar, ClipboardList, Wallet, BadgeAlert, CreditCard, GraduationCap, Phone, ChevronLeft, ChevronRight, MessageCircle, Clock, CalendarCheck, CheckCircle } from "lucide-react";
 import { SCHOOL, TRAINING_DAYS, getCourseTotalClasses } from "../config/schoolConfig";
@@ -30,6 +30,8 @@ export default function ClientDashboard() {
   const [pendingConfirmations, setPendingConfirmations] = useState([]);
   const [confirmedIds, setConfirmedIds] = useState([]);
   const [notePopup, setNotePopup] = useState(null);
+  const [clientComplaints, setClientComplaints] = useState([]);
+  const [unreadReplies, setUnreadReplies] = useState(0);
 
   useEffect(() => {
     const load = async () => {
@@ -71,6 +73,24 @@ export default function ClientDashboard() {
     };
     load();
   }, [user]);
+
+  // Subscribe to client's complaints
+  useEffect(() => {
+    if (!student?.id && !user?.uid) return;
+    const clientId = student?.id || user?.uid;
+    const unsub = subscribeClientComplaints(clientId, (data) => {
+      setClientComplaints(data);
+      setUnreadReplies(data.filter((c) => c.ownerReply && !c.replyRead).length);
+    });
+    return unsub;
+  }, [student?.id, user?.uid]);
+
+  // Mark replies as read when viewing complaints tab
+  useEffect(() => {
+    if (view !== "complaint") return;
+    const unread = clientComplaints.filter((c) => c.ownerReply && !c.replyRead);
+    unread.forEach((c) => markReplyRead(c.id).catch(() => {}));
+  }, [view, clientComplaints]);
 
   const handleLogout = async () => {
     await signOut(auth);
@@ -136,9 +156,16 @@ export default function ClientDashboard() {
             <LayoutDashboard size={18} />
             Dashboard
           </button>
-          <button className={`sidebar-link ${view === "complaint" ? "active" : ""}`} onClick={() => { setView("complaint"); }}>
+          <button className={`sidebar-link ${view === "complaint" ? "active" : ""}`} onClick={() => { setView("complaint"); if (unreadReplies > 0) setUnreadReplies(0); }}>
             <MessageCircle size={18} />
             Complaint
+            {unreadReplies > 0 && (
+              <span style={{
+                marginLeft: "auto", background: "#DC2626", color: "#fff",
+                fontSize: 10, fontWeight: 700, padding: "2px 6px", borderRadius: 10,
+                lineHeight: 1.2,
+              }}>{unreadReplies}</span>
+            )}
           </button>
         </nav>
         <div className="sidebar-footer">
@@ -179,65 +206,114 @@ export default function ClientDashboard() {
               </div>
             </div>
           ) : view === "complaint" ? (
-            <div className="card">
+            <div>
               <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16 }}>
                 <MessageCircle size={20} style={{ color: "var(--primary)" }} />
-                <h3 style={{ margin: 0 }}>Submit a Complaint</h3>
+                <h3 style={{ margin: 0 }}>My Complaints</h3>
+                {unreadReplies > 0 && (
+                  <span className="badge badge-danger" style={{ fontSize: 11 }}>{unreadReplies} new {unreadReplies === 1 ? "reply" : "replies"}</span>
+                )}
               </div>
-              <p style={{ fontSize: 13, color: "var(--gray-500)", marginBottom: 16 }}>
-                If you have any issue with your teacher or receptionist, please let us know.
-              </p>
-              {complaintSent ? (
-                <div style={{ textAlign: "center", padding: "24px 0" }}>
-                  <p style={{ color: "#059669", fontWeight: 600, fontSize: 16 }}>Thank you! Your complaint has been submitted.</p>
-                  <p style={{ fontSize: 13, color: "var(--gray-500)" }}>The school management will review it shortly.</p>
-                  <button className="btn btn-primary" style={{ marginTop: 12 }} onClick={() => { setComplaintSent(false); setView("dashboard"); }}>
-                    Back to Dashboard
-                  </button>
+
+              {clientComplaints.length > 0 && (
+                <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 20 }}>
+                  {clientComplaints.map((c) => (
+                    <div key={c.id} style={{
+                      padding: 14, borderRadius: 8, border: "1px solid var(--gray-200)",
+                      background: c.ownerReply && !c.replyRead ? "#F0FDF4" : "#fff",
+                      borderLeft: c.ownerReply && !c.replyRead ? "4px solid #059669" : "4px solid var(--gray-300)",
+                    }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
+                        <div>
+                          <span className="badge" style={{ background: "#E0E7FF", color: "#4338CA", fontSize: 11 }}>
+                            Regarding: {c.targetType} — {c.targetName}
+                          </span>
+                        </div>
+                        <span style={{ fontSize: 11, color: "var(--gray-500)" }}>
+                          {c.createdAt?.toDate?.()?.toLocaleDateString() || ""}
+                        </span>
+                      </div>
+                      <p style={{ fontSize: 14, color: "var(--gray-700)", margin: 0, whiteSpace: "pre-wrap" }}>
+                        {c.message}
+                      </p>
+                      {c.ownerReply && (
+                        <div style={{
+                          marginTop: 10, padding: "10px 12px", background: "#ECFDF5",
+                          borderRadius: 6, border: "1px solid #A7F3D0",
+                        }}>
+                          <div style={{ fontSize: 12, fontWeight: 600, color: "#059669", marginBottom: 2 }}>
+                            Owner's Reply:
+                          </div>
+                          <p style={{ fontSize: 14, color: "var(--gray-700)", margin: 0, whiteSpace: "pre-wrap" }}>
+                            {c.ownerReply}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  ))}
                 </div>
-              ) : (
-                <form onSubmit={handleSubmitComplaint}>
-                  <div className="form-group" style={{ marginBottom: 12 }}>
-                    <label className="form-label">Regarding</label>
-                    <select
-                      className="form-input"
-                      value={complaintForm.targetType}
-                      onChange={(e) => setComplaintForm({ ...complaintForm, targetType: e.target.value })}
-                    >
-                      <option value="Teacher">Teacher</option>
-                      <option value="Receptionist">Receptionist</option>
-                    </select>
-                  </div>
-                  <div className="form-group" style={{ marginBottom: 12 }}>
-                    <label className="form-label">{complaintForm.targetType} Name</label>
-                    <input
-                      className="form-input"
-                      placeholder={`Enter ${complaintForm.targetType} name`}
-                      value={complaintForm.targetName}
-                      onChange={(e) => setComplaintForm({ ...complaintForm, targetName: e.target.value })}
-                      required
-                    />
-                  </div>
-                  <div className="form-group" style={{ marginBottom: 16 }}>
-                    <label className="form-label">Your Complaint</label>
-                    <textarea
-                      className="form-input"
-                      rows={4}
-                      placeholder="Describe your issue..."
-                      value={complaintForm.message}
-                      onChange={(e) => setComplaintForm({ ...complaintForm, message: e.target.value })}
-                      required
-                      style={{ resize: "vertical" }}
-                    />
-                  </div>
-                  <div style={{ display: "flex", gap: 12 }}>
-                    <button type="submit" className="btn btn-primary">Submit Complaint</button>
-                    <button type="button" className="btn btn-secondary" onClick={() => setView("dashboard")}>
-                      Cancel
+              )}
+
+              <div className="card">
+                <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16 }}>
+                  <MessageCircle size={20} style={{ color: "var(--primary)" }} />
+                  <h3 style={{ margin: 0 }}>Submit a Complaint</h3>
+                </div>
+                <p style={{ fontSize: 13, color: "var(--gray-500)", marginBottom: 16 }}>
+                  If you have any issue with your teacher or receptionist, please let us know.
+                </p>
+                {complaintSent ? (
+                  <div style={{ textAlign: "center", padding: "24px 0" }}>
+                    <p style={{ color: "#059669", fontWeight: 600, fontSize: 16 }}>Thank you! Your complaint has been submitted.</p>
+                    <p style={{ fontSize: 13, color: "var(--gray-500)" }}>The school management will review it shortly.</p>
+                    <button className="btn btn-primary" style={{ marginTop: 12 }} onClick={() => { setComplaintSent(false); setView("dashboard"); }}>
+                      Back to Dashboard
                     </button>
                   </div>
-                </form>
-              )}
+                ) : (
+                  <form onSubmit={handleSubmitComplaint}>
+                    <div className="form-group" style={{ marginBottom: 12 }}>
+                      <label className="form-label">Regarding</label>
+                      <select
+                        className="form-input"
+                        value={complaintForm.targetType}
+                        onChange={(e) => setComplaintForm({ ...complaintForm, targetType: e.target.value })}
+                      >
+                        <option value="Teacher">Teacher</option>
+                        <option value="Receptionist">Receptionist</option>
+                      </select>
+                    </div>
+                    <div className="form-group" style={{ marginBottom: 12 }}>
+                      <label className="form-label">{complaintForm.targetType} Name</label>
+                      <input
+                        className="form-input"
+                        placeholder={`Enter ${complaintForm.targetType} name`}
+                        value={complaintForm.targetName}
+                        onChange={(e) => setComplaintForm({ ...complaintForm, targetName: e.target.value })}
+                        required
+                      />
+                    </div>
+                    <div className="form-group" style={{ marginBottom: 16 }}>
+                      <label className="form-label">Your Complaint</label>
+                      <textarea
+                        className="form-input"
+                        rows={4}
+                        placeholder="Describe your issue..."
+                        value={complaintForm.message}
+                        onChange={(e) => setComplaintForm({ ...complaintForm, message: e.target.value })}
+                        required
+                        style={{ resize: "vertical" }}
+                      />
+                    </div>
+                    <div style={{ display: "flex", gap: 12 }}>
+                      <button type="submit" className="btn btn-primary">Submit Complaint</button>
+                      <button type="button" className="btn btn-secondary" onClick={() => setView("dashboard")}>
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
             </div>
           ) : (
             <>

@@ -17,7 +17,7 @@ import {
 } from "../services/receptionistService";
 import { generateInvoicePDF } from "../services/invoiceService";
 import { migrateAttendanceClientAuth } from "../services/attendanceService";
-import { addComplaint, subscribeComplaints, markComplaintRead } from "../services/complaintService";
+import { addComplaint, subscribeComplaints, markComplaintRead, deleteComplaint, replyToComplaint } from "../services/complaintService";
 import { SCHOOL, getCourseTotalClasses } from "../config/schoolConfig";
 import {
   getInquiries, addInquiry, updateInquiry, deleteInquiry, checkFollowUps, markFollowUpSent,
@@ -148,6 +148,8 @@ export default function OwnerDashboard() {
   const [followUpsDue, setFollowUpsDue] = useState([]);
   const [complaints, setComplaints] = useState([]);
   const [complaintsUnread, setComplaintsUnread] = useState(0);
+  const [replyInput, setReplyInput] = useState({}); // { complaintId: "reply text" }
+  const [replyingTo, setReplyingTo] = useState(null); // complaintId or null
   const [assignSearch, setAssignSearch] = useState("");
   const [assignTeacherFilter, setAssignTeacherFilter] = useState("");
   const [inquiryCourseSearch, setInquiryCourseSearch] = useState("");
@@ -2530,13 +2532,36 @@ export default function OwnerDashboard() {
                           <span style={{ fontSize: 12, color: "var(--gray-500)" }}>
                             {c.createdAt?.toDate?.()?.toLocaleDateString() || ""}
                           </span>
-                              {!c.read && (
+                          {!c.read && (
                             <button
                               className="btn btn-sm btn-primary"
                               onClick={async () => { await markComplaintRead(c.id); }}
                               style={{ fontSize: 11, padding: "2px 8px" }}
                             >Mark Read</button>
                           )}
+                          <button
+                            className="btn btn-sm"
+                            onClick={() => {
+                              setConfirm({
+                                message: `Delete complaint from ${c.studentName}?`,
+                                onConfirm: async () => { await deleteComplaint(c.id); },
+                              });
+                            }}
+                            style={{ fontSize: 11, padding: "2px 8px", color: "#DC2626", borderColor: "#FECACA" }}
+                          >Delete</button>
+                          <button
+                            className="btn btn-sm"
+                            onClick={() => {
+                              if (replyingTo === c.id) { setReplyingTo(null); return; }
+                              setReplyingTo(c.id);
+                              setReplyInput((prev) => ({ ...prev, [c.id]: c.ownerReply || "" }));
+                            }}
+                            style={{
+                              fontSize: 11, padding: "2px 8px",
+                              color: replyingTo === c.id ? "#059669" : "var(--primary)",
+                              borderColor: replyingTo === c.id ? "#A7F3D0" : undefined,
+                            }}
+                          >{replyingTo === c.id ? "Cancel" : (c.ownerReply ? "Edit Reply" : "Reply")}</button>
                         </div>
                       </div>
                       <div style={{ display: "flex", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
@@ -2550,6 +2575,40 @@ export default function OwnerDashboard() {
                       <p style={{ fontSize: 14, color: "var(--gray-700)", margin: 0, whiteSpace: "pre-wrap" }}>
                         {c.message}
                       </p>
+                      {c.ownerReply && replyingTo !== c.id && (
+                        <div style={{ marginTop: 12, padding: "10px 14px", background: "#ECFDF5", borderRadius: 8, border: "1px solid #A7F3D0" }}>
+                          <div style={{ fontSize: 12, fontWeight: 600, color: "#059669", marginBottom: 4 }}>Your Reply:</div>
+                          <p style={{ fontSize: 14, color: "var(--gray-700)", margin: 0, whiteSpace: "pre-wrap" }}>{c.ownerReply}</p>
+                          {c.repliedAt?.toDate && (
+                            <div style={{ fontSize: 11, color: "var(--gray-500)", marginTop: 4 }}>
+                              Replied: {c.repliedAt.toDate().toLocaleDateString()}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                      {replyingTo === c.id && (
+                        <div style={{ marginTop: 12, padding: "10px 14px", background: "#F0F9FF", borderRadius: 8, border: "1px solid #BAE6FD" }}>
+                          <textarea
+                            className="form-input"
+                            rows={3}
+                            placeholder="Type your reply..."
+                            value={replyInput[c.id] || ""}
+                            onChange={(e) => setReplyInput((prev) => ({ ...prev, [c.id]: e.target.value }))}
+                            style={{ resize: "vertical", fontSize: 14, marginBottom: 8 }}
+                          />
+                          <div style={{ display: "flex", gap: 8 }}>
+                            <button
+                              className="btn btn-primary btn-sm"
+                              onClick={async () => {
+                                if (!replyInput[c.id]?.trim()) return;
+                                await replyToComplaint(c.id, replyInput[c.id].trim());
+                                setReplyingTo(null);
+                              }}
+                            >Send Reply</button>
+                            <button className="btn btn-sm btn-secondary" onClick={() => setReplyingTo(null)}>Cancel</button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>

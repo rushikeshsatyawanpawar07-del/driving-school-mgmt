@@ -126,7 +126,7 @@ service cloud.firestore {
 
     // ── complaints ──
     match /complaints/{docId} {
-      allow read: if isOwner() || isTeacher() || isReceptionistOrAuth();
+      allow read: if isOwner() || isTeacher() || isReceptionistOrAuth() || (isClient() && resource.data.clientId == request.auth.uid);
       allow create: if isAuth();
       allow update: if isOwner();
       allow delete: if isOwner();
