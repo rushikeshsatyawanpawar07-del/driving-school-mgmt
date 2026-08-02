@@ -314,3 +314,860 @@ export async function generateInvoicePDF(student, _teachers, branchName) {
   const filename = (student.name || "Student").replace(/\s+/g, "_") + "_Form14.pdf";
   docPdf.save(filename);
 }
+
+export async function generateLicenseServiceInvoice(record, branchName) {
+  const invNo = await getNextInvoiceNumber();
+  const docPdf = new jsPDF({ unit: "mm", format: "a4" });
+  const pw = 210, ph = 297, m = 15;
+
+  const schoolAddress = (branchName && SCHOOL.branchAddresses[branchName]) || SCHOOL.address;
+  const schoolPhone = (branchName && SCHOOL.branchPhones?.[branchName]) || SCHOOL.phone;
+  const schoolEmail = (branchName && SCHOOL.branchEmails?.[branchName]) || SCHOOL.email;
+
+  try {
+    const resp = await fetch("/fonts/NotoSansDevanagari.ttf");
+    const blob = await resp.blob();
+    const reader = new FileReader();
+    await new Promise((resolve, reject) => {
+      reader.onload = () => {
+        const b64 = reader.result.split(",")[1];
+        docPdf.addFileToVFS("NotoSansDevanagari.ttf", b64);
+        docPdf.addFont("NotoSansDevanagari.ttf", "NotoSansDevanagari", "normal");
+        docPdf.addFont("NotoSansDevanagari.ttf", "NotoSansDevanagari", "bold");
+        resolve();
+      };
+      reader.onerror = resolve;
+      reader.readAsDataURL(blob);
+    });
+  } catch { /* fallback to helvetica */ }
+
+  try {
+    const resp = await fetch("/logo.jpeg");
+    const blob = await resp.blob();
+    const reader = new FileReader();
+    await new Promise((resolve) => {
+      reader.onload = () => {
+        docPdf.addImage(reader.result, "JPEG", m, 10, 26, 26);
+        resolve();
+      };
+      reader.onerror = resolve;
+      reader.readAsDataURL(blob);
+    });
+  } catch { /* skip */ }
+
+  docPdf.setFont("helvetica", "bold");
+  docPdf.setFontSize(17);
+  docPdf.setTextColor(0, 0, 0);
+  docPdf.text("NEW BHARATIS MOTOR DRIVING SCHOOL", pw / 2, 33, { align: "center" });
+
+  docPdf.setFont("helvetica", "normal");
+  docPdf.setFontSize(9);
+  const addrLines = docPdf.splitTextToSize(schoolAddress, pw - 2 * m);
+  docPdf.text(addrLines, pw / 2, 40, { align: "center" });
+  const addrHeight = addrLines.length * 4;
+  docPdf.text("Ph: " + schoolPhone + "  |  Email: " + schoolEmail, pw / 2, 40 + addrHeight + 2, { align: "center" });
+
+  docPdf.setDrawColor(0, 0, 0);
+  docPdf.setLineWidth(0.6);
+  docPdf.line(m, 40 + addrHeight + 8, pw - m, 40 + addrHeight + 8);
+
+  const headY = 40 + addrHeight + 20;
+  docPdf.setFont("helvetica", "bold");
+  docPdf.setFontSize(22);
+  docPdf.text("INVOICE", pw / 2, headY, { align: "center" });
+
+  docPdf.setFont("helvetica", "normal");
+  docPdf.setFontSize(10);
+  docPdf.text("Invoice No: " + invNo, m, headY + 8);
+  docPdf.text("Date: " + new Date().toLocaleDateString("en-IN"), pw - m, headY + 8, { align: "right" });
+
+  docPdf.setFont("helvetica", "bold");
+  docPdf.setFontSize(11);
+  docPdf.text("BILL TO", m, headY + 20);
+  docPdf.setFont("helvetica", "normal");
+  docPdf.setFontSize(10);
+  let by = headY + 26;
+  const billLines = [];
+  if (record.name) billLines.push(record.name);
+  if (record.phone) billLines.push("Phone: " + record.phone);
+  if (record.email) billLines.push("Email: " + record.email);
+  const billAddr = record.permanentAddress || record.temporaryAddress;
+  if (billAddr) billLines.push("Address: " + billAddr);
+  for (const line of billLines) {
+    docPdf.text(line, m, by);
+    by += 5;
+  }
+
+  docPdf.setDrawColor(0, 0, 0);
+  docPdf.setLineWidth(0.3);
+  docPdf.line(m, by + 4, pw - m, by + 4);
+
+  let y = by + 12;
+  docPdf.setFont("helvetica", "bold");
+  docPdf.setFontSize(11);
+  docPdf.text("Service Details", m, y);
+  y += 8;
+
+  docPdf.setFont("helvetica", "normal");
+  docPdf.setFontSize(10);
+  const detailRows = [];
+  if (record.work) detailRows.push(["Work / Service", record.work]);
+
+  for (const [lbl, val] of detailRows) {
+    docPdf.setFont("helvetica", "bold");
+    docPdf.text(lbl + ":", m, y);
+    docPdf.setFont("helvetica", "normal");
+    const lw = docPdf.getTextWidth(lbl + ":");
+    docPdf.text(String(val || ""), m + lw + 4, y);
+    y += 6;
+  }
+  y += 6;
+
+  const feeStart = y;
+  docPdf.setFont("helvetica", "bold");
+  docPdf.setFontSize(11);
+  docPdf.text("Fees Summary", m, feeStart);
+  y = feeStart + 8;
+
+  const totalFee = Number(record.totalFees) || 0;
+  const originalFee = Number(record.fees) || 0;
+  const paid = Number(record.feesPaid) || 0;
+  const balance = Number(record.pendingFees) != null ? Number(record.pendingFees) : Math.max(0, totalFee - paid);
+  const hasDiscount = originalFee > totalFee;
+
+  const rows = [
+    ["Service Amount", fmtMoney(originalFee)],
+  ];
+  if (hasDiscount) {
+    rows.push(["Discount (" + (record.discountType === "percentage" ? record.discountValue + "%" : "Rs. " + (Number(record.discountValue) || 0)) + ")", "- " + fmtMoney(originalFee - totalFee)]);
+  }
+  rows.push(["Total Fees", fmtMoney(totalFee)]);
+  rows.push(["Amount Paid", "- " + fmtMoney(paid)]);
+  rows.push(["Balance Due", fmtMoney(balance)]);
+
+  const col1 = m;
+  const col2 = pw - m;
+  for (const [lbl, val] of rows) {
+    const isBold = lbl === "Total Fees" || lbl === "Balance Due";
+    docPdf.setFont("helvetica", isBold ? "bold" : "normal");
+    docPdf.setFontSize(10);
+    docPdf.text(lbl, col1, y);
+    docPdf.text(val, col2, y, { align: "right" });
+    y += 6;
+  }
+
+  y += 2;
+  docPdf.setFont("helvetica", "bold");
+  docPdf.setFontSize(11);
+  const status = balance > 0 ? "PAYMENT STATUS: PARTIAL / PENDING" : "PAYMENT STATUS: PAID";
+  docPdf.setTextColor(balance > 0 ? 200 : 0, balance > 0 ? 60 : 128, 0);
+  docPdf.text(status, m, y);
+  docPdf.setTextColor(0, 0, 0);
+
+  y += 20;
+  docPdf.setFont("helvetica", "normal");
+  docPdf.setFontSize(10);
+  docPdf.text("Thank you for choosing " + SCHOOL.name + ".", m, y);
+  y += 8;
+  docPdf.text("Note: This is a computer generated invoice.", m, y);
+
+  y += 22;
+  docPdf.setFont("helvetica", "bold");
+  docPdf.setFontSize(10);
+  docPdf.text("Customer Signature", m, y);
+  docPdf.setDrawColor(0, 0, 0);
+  docPdf.setLineWidth(0.3);
+  docPdf.line(m, y + 2, m + 55, y + 2);
+
+  docPdf.text("Owner Signature", pw - m - 55, y);
+  docPdf.line(pw - m - 55, y + 2, pw - m, y + 2);
+
+  const filename = (record.name || "Customer").replace(/\s+/g, "_") + "_LicenseService_Invoice.pdf";
+  docPdf.save(filename);
+}
+
+export async function generateTransferInvoice(record, branchName) {
+  const invNo = await getNextInvoiceNumber();
+  const docPdf = new jsPDF({ unit: "mm", format: "a4" });
+  const pw = 210, ph = 297, m = 15;
+
+  const schoolAddress = (branchName && SCHOOL.branchAddresses[branchName]) || SCHOOL.address;
+  const schoolPhone = (branchName && SCHOOL.branchPhones?.[branchName]) || SCHOOL.phone;
+  const schoolEmail = (branchName && SCHOOL.branchEmails?.[branchName]) || SCHOOL.email;
+
+  try {
+    const resp = await fetch("/fonts/NotoSansDevanagari.ttf");
+    const blob = await resp.blob();
+    const reader = new FileReader();
+    await new Promise((resolve, reject) => {
+      reader.onload = () => {
+        const b64 = reader.result.split(",")[1];
+        docPdf.addFileToVFS("NotoSansDevanagari.ttf", b64);
+        docPdf.addFont("NotoSansDevanagari.ttf", "NotoSansDevanagari", "normal");
+        docPdf.addFont("NotoSansDevanagari.ttf", "NotoSansDevanagari", "bold");
+        resolve();
+      };
+      reader.onerror = resolve;
+      reader.readAsDataURL(blob);
+    });
+  } catch { /* fallback to helvetica */ }
+
+  try {
+    const resp = await fetch("/logo.jpeg");
+    const blob = await resp.blob();
+    const reader = new FileReader();
+    await new Promise((resolve) => {
+      reader.onload = () => {
+        docPdf.addImage(reader.result, "JPEG", m, 10, 26, 26);
+        resolve();
+      };
+      reader.onerror = resolve;
+      reader.readAsDataURL(blob);
+    });
+  } catch { /* skip */ }
+
+  docPdf.setFont("helvetica", "bold");
+  docPdf.setFontSize(17);
+  docPdf.setTextColor(0, 0, 0);
+  docPdf.text("NEW BHARATIS MOTOR DRIVING SCHOOL", pw / 2, 33, { align: "center" });
+
+  docPdf.setFont("helvetica", "normal");
+  docPdf.setFontSize(9);
+  const addrLines = docPdf.splitTextToSize(schoolAddress, pw - 2 * m);
+  docPdf.text(addrLines, pw / 2, 40, { align: "center" });
+  const addrHeight = addrLines.length * 4;
+  docPdf.text("Ph: " + schoolPhone + "  |  Email: " + schoolEmail, pw / 2, 40 + addrHeight + 2, { align: "center" });
+
+  docPdf.setDrawColor(0, 0, 0);
+  docPdf.setLineWidth(0.6);
+  docPdf.line(m, 40 + addrHeight + 8, pw - m, 40 + addrHeight + 8);
+
+  const headY = 40 + addrHeight + 20;
+  docPdf.setFont("helvetica", "bold");
+  docPdf.setFontSize(22);
+  docPdf.text("INVOICE", pw / 2, headY, { align: "center" });
+
+  docPdf.setFont("helvetica", "normal");
+  docPdf.setFontSize(10);
+  docPdf.text("Invoice No: " + invNo, m, headY + 8);
+  docPdf.text("Date: " + new Date().toLocaleDateString("en-IN"), pw - m, headY + 8, { align: "right" });
+
+  docPdf.setFont("helvetica", "bold");
+  docPdf.setFontSize(11);
+  docPdf.text("TRANSFER OF OWNERSHIP", m, headY + 20);
+  docPdf.setFont("helvetica", "normal");
+  docPdf.setFontSize(10);
+  docPdf.text("Vehicle Number: " + (record.vehicleNumber || "___"), pw - m, headY + 20, { align: "right" });
+
+  docPdf.setDrawColor(0, 0, 0);
+  docPdf.setLineWidth(0.3);
+  docPdf.line(m, headY + 24, pw - m, headY + 24);
+
+  let y = headY + 34;
+  docPdf.setFont("helvetica", "normal");
+  docPdf.setFontSize(10);
+  const partyRows = [
+    ["Buyer Name", record.buyerName],
+    ["Buyer Phone", record.buyerPhone],
+    ["Seller Name", record.sellerName],
+    ["Seller Phone", record.sellerPhone],
+  ];
+  for (const [lbl, val] of partyRows) {
+    docPdf.setFont("helvetica", "bold");
+    docPdf.text(lbl + ":", m, y);
+    docPdf.setFont("helvetica", "normal");
+    const lw = docPdf.getTextWidth(lbl + ":");
+    docPdf.text(String(val || ""), m + lw + 4, y);
+    y += 7;
+  }
+  y += 6;
+
+  const feeStart = y;
+  docPdf.setFont("helvetica", "bold");
+  docPdf.setFontSize(11);
+  docPdf.text("Fees Summary", m, feeStart);
+  y = feeStart + 8;
+
+  const totalFee = Number(record.totalFees) || 0;
+  const originalFee = Number(record.fees) || 0;
+  const paid = Number(record.feesPaid) || 0;
+  const balance = Number(record.pendingFees) != null ? Number(record.pendingFees) : Math.max(0, totalFee - paid);
+  const hasDiscount = originalFee > totalFee;
+
+  const rows = [
+    ["Service Amount", fmtMoney(originalFee)],
+  ];
+  if (hasDiscount) {
+    rows.push(["Discount (" + (record.discountType === "percentage" ? record.discountValue + "%" : "Rs. " + (Number(record.discountValue) || 0)) + ")", "- " + fmtMoney(originalFee - totalFee)]);
+  }
+  rows.push(["Total Fees", fmtMoney(totalFee)]);
+  rows.push(["Amount Paid", "- " + fmtMoney(paid)]);
+  rows.push(["Balance Due", fmtMoney(balance)]);
+
+  const col1 = m;
+  const col2 = pw - m;
+  for (const [lbl, val] of rows) {
+    const isBold = lbl === "Total Fees" || lbl === "Balance Due";
+    docPdf.setFont("helvetica", isBold ? "bold" : "normal");
+    docPdf.setFontSize(10);
+    docPdf.text(lbl, col1, y);
+    docPdf.text(val, col2, y, { align: "right" });
+    y += 6;
+  }
+
+  y += 2;
+  docPdf.setFont("helvetica", "bold");
+  docPdf.setFontSize(11);
+  const status = balance > 0 ? "PAYMENT STATUS: PARTIAL / PENDING" : "PAYMENT STATUS: PAID";
+  docPdf.setTextColor(balance > 0 ? 200 : 0, balance > 0 ? 60 : 128, 0);
+  docPdf.text(status, m, y);
+  docPdf.setTextColor(0, 0, 0);
+
+  y += 10;
+  if (record.note) {
+    docPdf.setFont("helvetica", "bold");
+    docPdf.setFontSize(10);
+    docPdf.text("Note:", m, y);
+    docPdf.setFont("helvetica", "normal");
+    const noteLines = docPdf.splitTextToSize(String(record.note), pw - 2 * m - 10);
+    docPdf.text(noteLines, m + 10, y);
+    y += noteLines.length * 5 + 6;
+  }
+
+  y += 10;
+  docPdf.setFont("helvetica", "normal");
+  docPdf.setFontSize(10);
+  docPdf.text("Thank you for choosing " + SCHOOL.name + ".", m, y);
+  y += 8;
+  docPdf.text("Note: This is a computer generated invoice.", m, y);
+
+  y += 22;
+  docPdf.setFont("helvetica", "bold");
+  docPdf.setFontSize(10);
+  docPdf.text("Buyer Signature", m, y);
+  docPdf.setDrawColor(0, 0, 0);
+  docPdf.setLineWidth(0.3);
+  docPdf.line(m, y + 2, m + 55, y + 2);
+
+  docPdf.text("Owner Signature", pw - m - 55, y);
+  docPdf.line(pw - m - 55, y + 2, pw - m, y + 2);
+
+  const filename = (record.buyerName || "Customer").replace(/\s+/g, "_") + "_TransferOfOwnership_Invoice.pdf";
+  docPdf.save(filename);
+}
+
+export async function generatePucInvoice(record, branchName) {
+  const invNo = await getNextInvoiceNumber();
+  const docPdf = new jsPDF({ unit: "mm", format: "a4" });
+  const pw = 210, ph = 297, m = 15;
+
+  const schoolAddress = (branchName && SCHOOL.branchAddresses[branchName]) || SCHOOL.address;
+  const schoolPhone = (branchName && SCHOOL.branchPhones?.[branchName]) || SCHOOL.phone;
+  const schoolEmail = (branchName && SCHOOL.branchEmails?.[branchName]) || SCHOOL.email;
+
+  try {
+    const resp = await fetch("/fonts/NotoSansDevanagari.ttf");
+    const blob = await resp.blob();
+    const reader = new FileReader();
+    await new Promise((resolve, reject) => {
+      reader.onload = () => {
+        const b64 = reader.result.split(",")[1];
+        docPdf.addFileToVFS("NotoSansDevanagari.ttf", b64);
+        docPdf.addFont("NotoSansDevanagari.ttf", "NotoSansDevanagari", "normal");
+        docPdf.addFont("NotoSansDevanagari.ttf", "NotoSansDevanagari", "bold");
+        resolve();
+      };
+      reader.onerror = resolve;
+      reader.readAsDataURL(blob);
+    });
+  } catch { /* fallback to helvetica */ }
+
+  try {
+    const resp = await fetch("/logo.jpeg");
+    const blob = await resp.blob();
+    const reader = new FileReader();
+    await new Promise((resolve) => {
+      reader.onload = () => {
+        docPdf.addImage(reader.result, "JPEG", m, 10, 26, 26);
+        resolve();
+      };
+      reader.onerror = resolve;
+      reader.readAsDataURL(blob);
+    });
+  } catch { /* skip */ }
+
+  docPdf.setFont("helvetica", "bold");
+  docPdf.setFontSize(17);
+  docPdf.setTextColor(0, 0, 0);
+  docPdf.text("NEW BHARATIS MOTOR DRIVING SCHOOL", pw / 2, 33, { align: "center" });
+
+  docPdf.setFont("helvetica", "normal");
+  docPdf.setFontSize(9);
+  const addrLines = docPdf.splitTextToSize(schoolAddress, pw - 2 * m);
+  docPdf.text(addrLines, pw / 2, 40, { align: "center" });
+  const addrHeight = addrLines.length * 4;
+  docPdf.text("Ph: " + schoolPhone + "  |  Email: " + schoolEmail, pw / 2, 40 + addrHeight + 2, { align: "center" });
+
+  docPdf.setDrawColor(0, 0, 0);
+  docPdf.setLineWidth(0.6);
+  docPdf.line(m, 40 + addrHeight + 8, pw - m, 40 + addrHeight + 8);
+
+  const headY = 40 + addrHeight + 20;
+  docPdf.setFont("helvetica", "bold");
+  docPdf.setFontSize(22);
+  docPdf.text("INVOICE", pw / 2, headY, { align: "center" });
+
+  docPdf.setFont("helvetica", "normal");
+  docPdf.setFontSize(10);
+  docPdf.text("Invoice No: " + invNo, m, headY + 8);
+  docPdf.text("Date: " + new Date().toLocaleDateString("en-IN"), pw - m, headY + 8, { align: "right" });
+
+  docPdf.setFont("helvetica", "bold");
+  docPdf.setFontSize(11);
+  docPdf.text("PUC (POLLUTION UNDER CONTROL)", m, headY + 20);
+  docPdf.setFont("helvetica", "normal");
+  docPdf.setFontSize(10);
+  docPdf.text("Vehicle Number: " + (record.vehicleNumber || "___"), pw - m, headY + 20, { align: "right" });
+
+  docPdf.setDrawColor(0, 0, 0);
+  docPdf.setLineWidth(0.3);
+  docPdf.line(m, headY + 24, pw - m, headY + 24);
+
+  let y = headY + 34;
+  docPdf.setFont("helvetica", "normal");
+  docPdf.setFontSize(10);
+  const detailRows = [
+    ["Name", record.name],
+    ["Phone", record.phone],
+    ["Address", record.address],
+    ["PUC Issue Date", fmtDate(record.pucIssueDate)],
+    ["PUC Expiry Date", fmtDate(record.pucExpiryDate)],
+  ];
+  for (const [lbl, val] of detailRows) {
+    docPdf.setFont("helvetica", "bold");
+    docPdf.text(lbl + ":", m, y);
+    docPdf.setFont("helvetica", "normal");
+    const lw = docPdf.getTextWidth(lbl + ":");
+    const valStr = String(val || "");
+    if (lbl === "Address") {
+      const addrSplit = docPdf.splitTextToSize(valStr, pw - 2 * m - 20);
+      docPdf.text(addrSplit, m + lw + 4, y);
+      y += addrSplit.length * 5;
+    } else {
+      docPdf.text(valStr, m + lw + 4, y);
+      y += 7;
+    }
+  }
+  y += 6;
+
+  const feeStart = y;
+  docPdf.setFont("helvetica", "bold");
+  docPdf.setFontSize(11);
+  docPdf.text("Fees Summary", m, feeStart);
+  y = feeStart + 8;
+
+  const totalFee = Number(record.totalFees) || 0;
+  const originalFee = Number(record.fees) || 0;
+  const paid = Number(record.feesPaid) || 0;
+  const balance = Number(record.pendingFees) != null ? Number(record.pendingFees) : Math.max(0, totalFee - paid);
+  const hasDiscount = originalFee > totalFee;
+
+  const rows = [
+    ["Service Amount", fmtMoney(originalFee)],
+  ];
+  if (hasDiscount) {
+    rows.push(["Discount (" + (record.discountType === "percentage" ? record.discountValue + "%" : "Rs. " + (Number(record.discountValue) || 0)) + ")", "- " + fmtMoney(originalFee - totalFee)]);
+  }
+  rows.push(["Total Fees", fmtMoney(totalFee)]);
+  rows.push(["Amount Paid", "- " + fmtMoney(paid)]);
+  rows.push(["Balance Due", fmtMoney(balance)]);
+
+  const col1 = m;
+  const col2 = pw - m;
+  for (const [lbl, val] of rows) {
+    const isBold = lbl === "Total Fees" || lbl === "Balance Due";
+    docPdf.setFont("helvetica", isBold ? "bold" : "normal");
+    docPdf.setFontSize(10);
+    docPdf.text(lbl, col1, y);
+    docPdf.text(val, col2, y, { align: "right" });
+    y += 6;
+  }
+
+  y += 2;
+  docPdf.setFont("helvetica", "bold");
+  docPdf.setFontSize(11);
+  const status = balance > 0 ? "PAYMENT STATUS: PARTIAL / PENDING" : "PAYMENT STATUS: PAID";
+  docPdf.setTextColor(balance > 0 ? 200 : 0, balance > 0 ? 60 : 128, 0);
+  docPdf.text(status, m, y);
+  docPdf.setTextColor(0, 0, 0);
+
+  y += 10;
+  if (record.note) {
+    docPdf.setFont("helvetica", "bold");
+    docPdf.setFontSize(10);
+    docPdf.text("Note:", m, y);
+    docPdf.setFont("helvetica", "normal");
+    const noteLines = docPdf.splitTextToSize(String(record.note), pw - 2 * m - 10);
+    docPdf.text(noteLines, m + 10, y);
+    y += noteLines.length * 5 + 6;
+  }
+
+  y += 10;
+  docPdf.setFont("helvetica", "normal");
+  docPdf.setFontSize(10);
+  docPdf.text("Thank you for choosing " + SCHOOL.name + ".", m, y);
+  y += 8;
+  docPdf.text("Note: This is a computer generated invoice.", m, y);
+
+  y += 22;
+  docPdf.setFont("helvetica", "bold");
+  docPdf.setFontSize(10);
+  docPdf.text("Customer Signature", m, y);
+  docPdf.setDrawColor(0, 0, 0);
+  docPdf.setLineWidth(0.3);
+  docPdf.line(m, y + 2, m + 55, y + 2);
+
+  docPdf.text("Owner Signature", pw - m - 55, y);
+  docPdf.line(pw - m - 55, y + 2, pw - m, y + 2);
+
+  const filename = (record.name || "Customer").replace(/\s+/g, "_") + "_PUC_Invoice.pdf";
+  docPdf.save(filename);
+}
+
+export async function generateInsuranceInvoice(record, branchName) {
+  const invNo = await getNextInvoiceNumber();
+  const docPdf = new jsPDF({ unit: "mm", format: "a4" });
+  const pw = 210, ph = 297, m = 15;
+
+  const schoolAddress = (branchName && SCHOOL.branchAddresses[branchName]) || SCHOOL.address;
+  const schoolPhone = (branchName && SCHOOL.branchPhones?.[branchName]) || SCHOOL.phone;
+  const schoolEmail = (branchName && SCHOOL.branchEmails?.[branchName]) || SCHOOL.email;
+
+  try {
+    const resp = await fetch("/fonts/NotoSansDevanagari.ttf");
+    const blob = await resp.blob();
+    const reader = new FileReader();
+    await new Promise((resolve, reject) => {
+      reader.onload = () => {
+        const b64 = reader.result.split(",")[1];
+        docPdf.addFileToVFS("NotoSansDevanagari.ttf", b64);
+        docPdf.addFont("NotoSansDevanagari.ttf", "NotoSansDevanagari", "normal");
+        docPdf.addFont("NotoSansDevanagari.ttf", "NotoSansDevanagari", "bold");
+        resolve();
+      };
+      reader.onerror = resolve;
+      reader.readAsDataURL(blob);
+    });
+  } catch { /* fallback to helvetica */ }
+
+  try {
+    const resp = await fetch("/logo.jpeg");
+    const blob = await resp.blob();
+    const reader = new FileReader();
+    await new Promise((resolve) => {
+      reader.onload = () => {
+        docPdf.addImage(reader.result, "JPEG", m, 10, 26, 26);
+        resolve();
+      };
+      reader.onerror = resolve;
+      reader.readAsDataURL(blob);
+    });
+  } catch { /* skip */ }
+
+  docPdf.setFont("helvetica", "bold");
+  docPdf.setFontSize(17);
+  docPdf.setTextColor(0, 0, 0);
+  docPdf.text("NEW BHARATIS MOTOR DRIVING SCHOOL", pw / 2, 33, { align: "center" });
+
+  docPdf.setFont("helvetica", "normal");
+  docPdf.setFontSize(9);
+  const addrLines = docPdf.splitTextToSize(schoolAddress, pw - 2 * m);
+  docPdf.text(addrLines, pw / 2, 40, { align: "center" });
+  const addrHeight = addrLines.length * 4;
+  docPdf.text("Ph: " + schoolPhone + "  |  Email: " + schoolEmail, pw / 2, 40 + addrHeight + 2, { align: "center" });
+
+  docPdf.setDrawColor(0, 0, 0);
+  docPdf.setLineWidth(0.6);
+  docPdf.line(m, 40 + addrHeight + 8, pw - m, 40 + addrHeight + 8);
+
+  const headY = 40 + addrHeight + 20;
+  docPdf.setFont("helvetica", "bold");
+  docPdf.setFontSize(22);
+  docPdf.text("INVOICE", pw / 2, headY, { align: "center" });
+
+  docPdf.setFont("helvetica", "normal");
+  docPdf.setFontSize(10);
+  docPdf.text("Invoice No: " + invNo, m, headY + 8);
+  docPdf.text("Date: " + new Date().toLocaleDateString("en-IN"), pw - m, headY + 8, { align: "right" });
+
+  docPdf.setFont("helvetica", "bold");
+  docPdf.setFontSize(11);
+  docPdf.text("VEHICLE INSURANCE", m, headY + 20);
+  docPdf.setFont("helvetica", "normal");
+  docPdf.setFontSize(10);
+  docPdf.text("Vehicle Number: " + (record.vehicleNumber || "___"), pw - m, headY + 20, { align: "right" });
+
+  docPdf.setDrawColor(0, 0, 0);
+  docPdf.setLineWidth(0.3);
+  docPdf.line(m, headY + 24, pw - m, headY + 24);
+
+  let y = headY + 34;
+  docPdf.setFont("helvetica", "normal");
+  docPdf.setFontSize(10);
+  const detailRows = [
+    ["Name", record.name],
+    ["Phone", record.phone],
+    ["Insurance Issue Date", fmtDate(record.insuranceIssueDate)],
+    ["Insurance Expiry Date", fmtDate(record.insuranceExpiryDate)],
+  ];
+  for (const [lbl, val] of detailRows) {
+    docPdf.setFont("helvetica", "bold");
+    docPdf.text(lbl + ":", m, y);
+    docPdf.setFont("helvetica", "normal");
+    const lw = docPdf.getTextWidth(lbl + ":");
+    docPdf.text(String(val || ""), m + lw + 4, y);
+    y += 7;
+  }
+  y += 6;
+
+  const feeStart = y;
+  docPdf.setFont("helvetica", "bold");
+  docPdf.setFontSize(11);
+  docPdf.text("Fees Summary", m, feeStart);
+  y = feeStart + 8;
+
+  const totalFee = Number(record.totalFees) || 0;
+  const originalFee = Number(record.fees) || 0;
+  const paid = Number(record.feesPaid) || 0;
+  const balance = Number(record.pendingFees) != null ? Number(record.pendingFees) : Math.max(0, totalFee - paid);
+  const hasDiscount = originalFee > totalFee;
+
+  const rows = [
+    ["Service Amount", fmtMoney(originalFee)],
+  ];
+  if (hasDiscount) {
+    rows.push(["Discount (" + (record.discountType === "percentage" ? record.discountValue + "%" : "Rs. " + (Number(record.discountValue) || 0)) + ")", "- " + fmtMoney(originalFee - totalFee)]);
+  }
+  rows.push(["Total Fees", fmtMoney(totalFee)]);
+  rows.push(["Amount Paid", "- " + fmtMoney(paid)]);
+  rows.push(["Balance Due", fmtMoney(balance)]);
+
+  const col1 = m;
+  const col2 = pw - m;
+  for (const [lbl, val] of rows) {
+    const isBold = lbl === "Total Fees" || lbl === "Balance Due";
+    docPdf.setFont("helvetica", isBold ? "bold" : "normal");
+    docPdf.setFontSize(10);
+    docPdf.text(lbl, col1, y);
+    docPdf.text(val, col2, y, { align: "right" });
+    y += 6;
+  }
+
+  y += 2;
+  docPdf.setFont("helvetica", "bold");
+  docPdf.setFontSize(11);
+  const status = balance > 0 ? "PAYMENT STATUS: PARTIAL / PENDING" : "PAYMENT STATUS: PAID";
+  docPdf.setTextColor(balance > 0 ? 200 : 0, balance > 0 ? 60 : 128, 0);
+  docPdf.text(status, m, y);
+  docPdf.setTextColor(0, 0, 0);
+
+  y += 10;
+  if (record.note) {
+    docPdf.setFont("helvetica", "bold");
+    docPdf.setFontSize(10);
+    docPdf.text("Note:", m, y);
+    docPdf.setFont("helvetica", "normal");
+    const noteLines = docPdf.splitTextToSize(String(record.note), pw - 2 * m - 10);
+    docPdf.text(noteLines, m + 10, y);
+    y += noteLines.length * 5 + 6;
+  }
+
+  y += 10;
+  docPdf.setFont("helvetica", "normal");
+  docPdf.setFontSize(10);
+  docPdf.text("Thank you for choosing " + SCHOOL.name + ".", m, y);
+  y += 8;
+  docPdf.text("Note: This is a computer generated invoice.", m, y);
+
+  y += 22;
+  docPdf.setFont("helvetica", "bold");
+  docPdf.setFontSize(10);
+  docPdf.text("Customer Signature", m, y);
+  docPdf.setDrawColor(0, 0, 0);
+  docPdf.setLineWidth(0.3);
+  docPdf.line(m, y + 2, m + 55, y + 2);
+
+  docPdf.text("Owner Signature", pw - m - 55, y);
+  docPdf.line(pw - m - 55, y + 2, pw - m, y + 2);
+
+  const filename = (record.name || "Customer").replace(/\s+/g, "_") + "_Insurance_Invoice.pdf";
+  docPdf.save(filename);
+}
+
+export async function generateHypothicationInvoice(record, branchName) {
+  const invNo = await getNextInvoiceNumber();
+  const docPdf = new jsPDF({ unit: "mm", format: "a4" });
+  const pw = 210, ph = 297, m = 15;
+
+  const schoolAddress = (branchName && SCHOOL.branchAddresses[branchName]) || SCHOOL.address;
+  const schoolPhone = (branchName && SCHOOL.branchPhones?.[branchName]) || SCHOOL.phone;
+  const schoolEmail = (branchName && SCHOOL.branchEmails?.[branchName]) || SCHOOL.email;
+
+  try {
+    const resp = await fetch("/fonts/NotoSansDevanagari.ttf");
+    const blob = await resp.blob();
+    const reader = new FileReader();
+    await new Promise((resolve, reject) => {
+      reader.onload = () => {
+        const b64 = reader.result.split(",")[1];
+        docPdf.addFileToVFS("NotoSansDevanagari.ttf", b64);
+        docPdf.addFont("NotoSansDevanagari.ttf", "NotoSansDevanagari", "normal");
+        docPdf.addFont("NotoSansDevanagari.ttf", "NotoSansDevanagari", "bold");
+        resolve();
+      };
+      reader.onerror = resolve;
+      reader.readAsDataURL(blob);
+    });
+  } catch { /* fallback to helvetica */ }
+
+  try {
+    const resp = await fetch("/logo.jpeg");
+    const blob = await resp.blob();
+    const reader = new FileReader();
+    await new Promise((resolve) => {
+      reader.onload = () => {
+        docPdf.addImage(reader.result, "JPEG", m, 10, 26, 26);
+        resolve();
+      };
+      reader.onerror = resolve;
+      reader.readAsDataURL(blob);
+    });
+  } catch { /* skip */ }
+
+  docPdf.setFont("helvetica", "bold");
+  docPdf.setFontSize(17);
+  docPdf.setTextColor(0, 0, 0);
+  docPdf.text("NEW BHARATIS MOTOR DRIVING SCHOOL", pw / 2, 33, { align: "center" });
+
+  docPdf.setFont("helvetica", "normal");
+  docPdf.setFontSize(9);
+  const addrLines = docPdf.splitTextToSize(schoolAddress, pw - 2 * m);
+  docPdf.text(addrLines, pw / 2, 40, { align: "center" });
+  const addrHeight = addrLines.length * 4;
+  docPdf.text("Ph: " + schoolPhone + "  |  Email: " + schoolEmail, pw / 2, 40 + addrHeight + 2, { align: "center" });
+
+  docPdf.setDrawColor(0, 0, 0);
+  docPdf.setLineWidth(0.6);
+  docPdf.line(m, 40 + addrHeight + 8, pw - m, 40 + addrHeight + 8);
+
+  const headY = 40 + addrHeight + 20;
+  docPdf.setFont("helvetica", "bold");
+  docPdf.setFontSize(22);
+  docPdf.text("INVOICE", pw / 2, headY, { align: "center" });
+
+  docPdf.setFont("helvetica", "normal");
+  docPdf.setFontSize(10);
+  docPdf.text("Invoice No: " + invNo, m, headY + 8);
+  docPdf.text("Date: " + new Date().toLocaleDateString("en-IN"), pw - m, headY + 8, { align: "right" });
+
+  docPdf.setFont("helvetica", "bold");
+  docPdf.setFontSize(11);
+  docPdf.text("VEHICLE HYPOTHICATION", m, headY + 20);
+  docPdf.setFont("helvetica", "normal");
+  docPdf.setFontSize(10);
+  docPdf.text("Vehicle Number: " + (record.vehicleNumber || "___"), pw - m, headY + 20, { align: "right" });
+
+  docPdf.setDrawColor(0, 0, 0);
+  docPdf.setLineWidth(0.3);
+  docPdf.line(m, headY + 24, pw - m, headY + 24);
+
+  let y = headY + 34;
+  docPdf.setFont("helvetica", "normal");
+  docPdf.setFontSize(10);
+  const detailRows = [
+    ["Name", record.name],
+    ["Phone", record.phone],
+  ];
+  for (const [lbl, val] of detailRows) {
+    docPdf.setFont("helvetica", "bold");
+    docPdf.text(lbl + ":", m, y);
+    docPdf.setFont("helvetica", "normal");
+    const lw = docPdf.getTextWidth(lbl + ":");
+    docPdf.text(String(val || ""), m + lw + 4, y);
+    y += 7;
+  }
+  y += 6;
+
+  const feeStart = y;
+  docPdf.setFont("helvetica", "bold");
+  docPdf.setFontSize(11);
+  docPdf.text("Fees Summary", m, feeStart);
+  y = feeStart + 8;
+
+  const totalFee = Number(record.totalFees) || 0;
+  const originalFee = Number(record.fees) || 0;
+  const paid = Number(record.feesPaid) || 0;
+  const balance = Number(record.pendingFees) != null ? Number(record.pendingFees) : Math.max(0, totalFee - paid);
+  const hasDiscount = originalFee > totalFee;
+
+  const rows = [
+    ["Service Amount", fmtMoney(originalFee)],
+  ];
+  if (hasDiscount) {
+    rows.push(["Discount (" + (record.discountType === "percentage" ? record.discountValue + "%" : "Rs. " + (Number(record.discountValue) || 0)) + ")", "- " + fmtMoney(originalFee - totalFee)]);
+  }
+  rows.push(["Total Fees", fmtMoney(totalFee)]);
+  rows.push(["Amount Paid", "- " + fmtMoney(paid)]);
+  rows.push(["Balance Due", fmtMoney(balance)]);
+
+  const col1 = m;
+  const col2 = pw - m;
+  for (const [lbl, val] of rows) {
+    const isBold = lbl === "Total Fees" || lbl === "Balance Due";
+    docPdf.setFont("helvetica", isBold ? "bold" : "normal");
+    docPdf.setFontSize(10);
+    docPdf.text(lbl, col1, y);
+    docPdf.text(val, col2, y, { align: "right" });
+    y += 6;
+  }
+
+  y += 2;
+  docPdf.setFont("helvetica", "bold");
+  docPdf.setFontSize(11);
+  const status = balance > 0 ? "PAYMENT STATUS: PARTIAL / PENDING" : "PAYMENT STATUS: PAID";
+  docPdf.setTextColor(balance > 0 ? 200 : 0, balance > 0 ? 60 : 128, 0);
+  docPdf.text(status, m, y);
+  docPdf.setTextColor(0, 0, 0);
+
+  y += 10;
+  if (record.note) {
+    docPdf.setFont("helvetica", "bold");
+    docPdf.setFontSize(10);
+    docPdf.text("Note:", m, y);
+    docPdf.setFont("helvetica", "normal");
+    const noteLines = docPdf.splitTextToSize(String(record.note), pw - 2 * m - 10);
+    docPdf.text(noteLines, m + 10, y);
+    y += noteLines.length * 5 + 6;
+  }
+
+  y += 10;
+  docPdf.setFont("helvetica", "normal");
+  docPdf.setFontSize(10);
+  docPdf.text("Thank you for choosing " + SCHOOL.name + ".", m, y);
+  y += 8;
+  docPdf.text("Note: This is a computer generated invoice.", m, y);
+
+  y += 22;
+  docPdf.setFont("helvetica", "bold");
+  docPdf.setFontSize(10);
+  docPdf.text("Customer Signature", m, y);
+  docPdf.setDrawColor(0, 0, 0);
+  docPdf.setLineWidth(0.3);
+  docPdf.line(m, y + 2, m + 55, y + 2);
+
+  docPdf.text("Owner Signature", pw - m - 55, y);
+  docPdf.line(pw - m - 55, y + 2, pw - m, y + 2);
+
+  const filename = (record.name || "Customer").replace(/\s+/g, "_") + "_Hypothication_Invoice.pdf";
+  docPdf.save(filename);
+}

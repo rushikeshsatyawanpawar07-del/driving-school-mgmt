@@ -18,12 +18,16 @@ import {
 import { generateInvoicePDF } from "../services/invoiceService";
 import { migrateAttendanceClientAuth } from "../services/attendanceService";
 import { addComplaint, subscribeComplaints, markComplaintRead, deleteComplaint, replyToComplaint } from "../services/complaintService";
+import { subscribeLicenseServices } from "../services/licenseService";
+import { subscribeAllVehicleServices } from "../services/vehicleService";
 import { SCHOOL, getCourseTotalClasses } from "../config/schoolConfig";
 import {
   getInquiries, addInquiry, updateInquiry, deleteInquiry, checkFollowUps, markFollowUpSent,
   searchInquiriesByName, subscribeInquiries,
 } from "../services/inquiryService";
 import LicenseReminderSection from "./LicenseReminderSection";
+import LicenseServicesSection from "./LicenseServicesSection";
+import VehicleServicesSection from "./VehicleServicesSection";
 import ConfirmModal from "./ConfirmModal";
 
 const MORNING_SLOTS = [
@@ -150,6 +154,9 @@ export default function OwnerDashboard() {
   const [complaintsUnread, setComplaintsUnread] = useState(0);
   const [replyInput, setReplyInput] = useState({}); // { complaintId: "reply text" }
   const [replyingTo, setReplyingTo] = useState(null); // complaintId or null
+  const [licenseFollowUpsDue, setLicenseFollowUpsDue] = useState(0);
+  const [vehicleFollowUpsDue, setVehicleFollowUpsDue] = useState(0);
+  const [serviceFees, setServiceFees] = useState({ collected: 0, pending: 0, collectedThisMonth: 0 });
   const [assignSearch, setAssignSearch] = useState("");
   const [assignTeacherFilter, setAssignTeacherFilter] = useState("");
   const [inquiryCourseSearch, setInquiryCourseSearch] = useState("");
@@ -671,6 +678,68 @@ export default function OwnerDashboard() {
     return unsub;
   }, [view, selectedBranch]);
 
+  useEffect(() => {
+    if (!selectedBranch?.id) return;
+    const today = new Date().toISOString().split("T")[0];
+    const unsub = subscribeLicenseServices(selectedBranch.id, (data) => {
+      const count = data.filter((r) =>
+        (r.followUpDate && r.followUpDate <= today) ||
+        (r.llFollowUp1Date && r.llFollowUp1Date <= today) ||
+        (r.llFollowUp2Date && r.llFollowUp2Date <= today) ||
+        (r.llFollowUp3Date && r.llFollowUp3Date <= today) ||
+        (r.dlFollowUp1Date && r.dlFollowUp1Date <= today) ||
+        (r.dlFollowUp2Date && r.dlFollowUp2Date <= today)
+      ).length;
+      setLicenseFollowUpsDue(count);
+    });
+    return unsub;
+  }, [selectedBranch]);
+
+  useEffect(() => {
+    if (!selectedBranch?.id) return;
+    const today = new Date().toISOString().split("T")[0];
+    const unsub = subscribeAllVehicleServices(selectedBranch.id, (data) => {
+      const count = data.filter((r) =>
+        (r.serviceType === "puc" && r.pucFollowUpDate && r.pucFollowUpDate <= today) ||
+        (r.serviceType === "insurance" && r.insuranceFollowUpDate && r.insuranceFollowUpDate <= today)
+      ).length;
+      setVehicleFollowUpsDue(count);
+    });
+    return unsub;
+  }, [selectedBranch]);
+
+  useEffect(() => {
+    if (!selectedBranch?.id) return;
+    const thisMonthPrefix = new Date().toISOString().slice(0, 7);
+    let licenseData = [];
+    let vehicleData = [];
+    const recompute = () => {
+      let collected = 0;
+      let pending = 0;
+      let collectedThisMonth = 0;
+      [...licenseData, ...vehicleData].forEach((r) => {
+        const paid = Number(r.feesPaid) || 0;
+        collected += paid;
+        const pend = r.remainingFees != null ? Number(r.remainingFees) : (Number(r.pendingFees) || 0);
+        pending += pend || 0;
+        const created = r.createdAt?.toDate?.();
+        if (created && created.toISOString().slice(0, 7) === thisMonthPrefix) {
+          collectedThisMonth += paid;
+        }
+      });
+      setServiceFees({ collected, pending, collectedThisMonth });
+    };
+    const unsubLicense = subscribeLicenseServices(selectedBranch.id, (data) => {
+      licenseData = data;
+      recompute();
+    });
+    const unsubVehicle = subscribeAllVehicleServices(selectedBranch.id, (data) => {
+      vehicleData = data;
+      recompute();
+    });
+    return () => { unsubLicense(); unsubVehicle(); };
+  }, [selectedBranch]);
+
   const handleSaveInquiry = async (e) => {
     e.preventDefault();
     if (!inquiryForm.name || !inquiryForm.phone) {
@@ -765,6 +834,8 @@ export default function OwnerDashboard() {
     { key: "inquiries", label: "Inquiries", icon: ClipboardList },
     { key: "reception", label: "Reception", icon: Users },
     { key: "complaints", label: "Complaints", icon: MessageCircle },
+    { key: "license", label: "License Services", icon: Car },
+    { key: "vehicle", label: "Vehicle Services", icon: Car },
   ];
 
   const isTeachersActive = view === "teachers" || view === "addTeacher";
@@ -786,13 +857,31 @@ export default function OwnerDashboard() {
           {navItems.map((item) => (
             <button
               key={item.key}
-              className={`sidebar-link ${item.key === "dashboard" && view === "dashboard" ? "active" : ""} ${item.key === "students" && (view === "students" || view === "addStudent" || view === "viewStudent") ? "active" : ""} ${item.key === "teachers" && isTeachersActive ? "active" : ""} ${item.key === "assign" && view === "assign" ? "active" : ""} ${item.key === "inquiries" && (view === "inquiries" || view === "addInquiry" || view === "viewInquiry") ? "active" : ""} ${item.key === "reception" && isReceptionActive ? "active" : ""} ${item.key === "complaints" && view === "complaints" ? "active" : ""}`}
+              className={`sidebar-link ${item.key === "dashboard" && view === "dashboard" ? "active" : ""} ${item.key === "students" && (view === "students" || view === "addStudent" || view === "viewStudent") ? "active" : ""} ${item.key === "teachers" && isTeachersActive ? "active" : ""} ${item.key === "assign" && view === "assign" ? "active" : ""} ${item.key === "inquiries" && (view === "inquiries" || view === "addInquiry" || view === "viewInquiry") ? "active" : ""} ${item.key === "reception" && isReceptionActive ? "active" : ""} ${item.key === "complaints" && view === "complaints" ? "active" : ""} ${item.key === "license" && view === "license" ? "active" : ""} ${item.key === "vehicle" && view === "vehicle" ? "active" : ""}`}
               onClick={() => { setView(item.key); setSidebarOpen(false); }}
               style={{ position: "relative" }}
             >
               <item.icon size={18} />
               {item.label}
               {item.key === "complaints" && complaintsUnread > 0 && (
+                <span style={{
+                  position: "absolute", right: 12, top: "50%", marginTop: -6,
+                  width: 12, height: 12, borderRadius: "50%",
+                  background: "#DC2626",
+                  boxShadow: "0 0 8px rgba(220,38,38,0.6)",
+                  animation: "pulse 2s infinite",
+                }} />
+              )}
+              {item.key === "license" && licenseFollowUpsDue > 0 && (
+                <span style={{
+                  position: "absolute", right: 12, top: "50%", marginTop: -6,
+                  width: 12, height: 12, borderRadius: "50%",
+                  background: "#DC2626",
+                  boxShadow: "0 0 8px rgba(220,38,38,0.6)",
+                  animation: "pulse 2s infinite",
+                }} />
+              )}
+              {item.key === "vehicle" && vehicleFollowUpsDue > 0 && (
                 <span style={{
                   position: "absolute", right: 12, top: "50%", marginTop: -6,
                   width: 12, height: 12, borderRadius: "50%",
@@ -838,6 +927,8 @@ export default function OwnerDashboard() {
             {view === "addInquiry" && (selectedInquiry ? "Edit Inquiry" : "Add Inquiry")}
             {view === "viewInquiry" && "Inquiry Details"}
             {view === "complaints" && "Complaints"}
+            {view === "license" && "License Services"}
+            {view === "vehicle" && "Vehicle Services"}
           </h1>
           <div className="topbar-right">
             {branches.length > 0 && (
@@ -888,6 +979,35 @@ export default function OwnerDashboard() {
                   <div className="stat-body">
                     <h3>Active Students</h3>
                     <p className="stat-number">{stats.active}</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="card">
+                <div className="card-header">
+                  <h2 style={{ display: "flex", alignItems: "center", gap: 6 }}><Car size={20} /> License Services / Vehicle Services</h2>
+                </div>
+                <div className="stats-grid">
+                  <div className="stat-card">
+                    <div className="stat-icon stat-icon-green"><Wallet size={24} /></div>
+                    <div className="stat-body">
+                      <h3>Services Fees Collected</h3>
+                      <p className="stat-number">₹{serviceFees.collected.toLocaleString()}</p>
+                    </div>
+                  </div>
+                  <div className="stat-card">
+                    <div className="stat-icon stat-icon-red"><BadgeAlert size={24} /></div>
+                    <div className="stat-body">
+                      <h3>Services Pending Fees</h3>
+                      <p className="stat-number">₹{serviceFees.pending.toLocaleString()}</p>
+                    </div>
+                  </div>
+                  <div className="stat-card">
+                    <div className="stat-icon stat-icon-blue"><Calendar size={24} /></div>
+                    <div className="stat-body">
+                      <h3>This Month's Services Fees Collected</h3>
+                      <p className="stat-number">₹{serviceFees.collectedThisMonth.toLocaleString()}</p>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -2582,10 +2702,10 @@ export default function OwnerDashboard() {
                           {c.repliedAt?.toDate && (
                             <div style={{ fontSize: 11, color: "var(--gray-500)", marginTop: 4 }}>
                               Replied: {c.repliedAt.toDate().toLocaleDateString()}
-                            </div>
-                          )}
-                        </div>
-                      )}
+                </div>
+              )}
+            </div>
+          )}
                       {replyingTo === c.id && (
                         <div style={{ marginTop: 12, padding: "10px 14px", background: "#F0F9FF", borderRadius: 8, border: "1px solid #BAE6FD" }}>
                           <textarea
@@ -2614,6 +2734,14 @@ export default function OwnerDashboard() {
                 </div>
               )}
             </div>
+          )}
+
+          {view === "license" && (
+            <LicenseServicesSection branchId={selectedBranch?.id} branchName={selectedBranch?.name} />
+          )}
+
+          {view === "vehicle" && (
+            <VehicleServicesSection branchId={selectedBranch?.id} branchName={selectedBranch?.name} />
           )}
         </main>
       </div>

@@ -27,6 +27,8 @@ import {
 } from "lucide-react";
 import StudentForm from "./StudentForm";
 import LicenseReminderSection from "./LicenseReminderSection";
+import LicenseServicesSection from "./LicenseServicesSection";
+import VehicleServicesSection from "./VehicleServicesSection";
 import ConfirmModal from "./ConfirmModal";
 import AttendanceCalendar from "./AttendanceCalendar";
 import { SCHOOL } from "../config/schoolConfig";
@@ -425,6 +427,8 @@ export default function ReceptionDashboard() {
     { key: "assign", label: "Assign Student", icon: Link2 },
     { key: "schedule", label: "Schedule", icon: CalendarCheck },
     { key: "attendance", label: "Attendance", icon: ClipboardCheck },
+    { key: "license", label: "License Services", icon: Car },
+    { key: "vehicle", label: "Vehicle Services", icon: Car },
   ];
 
   return (
@@ -441,7 +445,7 @@ export default function ReceptionDashboard() {
           {navItems.map((item) => (
             <button
               key={item.key}
-              className={`sidebar-link ${item.key === "dashboard" && view === "dashboard" ? "active" : ""} ${item.key === "students" && (view === "students" || view === "addStudent" || view === "viewStudent") ? "active" : ""} ${item.key === "inquiries" && (view === "inquiries" || view === "addInquiry" || view === "viewInquiry") ? "active" : ""} ${item.key === "assign" && view === "assign" ? "active" : ""} ${item.key === "schedule" && view === "schedule" ? "active" : ""} ${item.key === "attendance" && (view === "attendance" || view === "attendanceCalendar") ? "active" : ""}`}
+              className={`sidebar-link ${item.key === "dashboard" && view === "dashboard" ? "active" : ""} ${item.key === "students" && (view === "students" || view === "addStudent" || view === "viewStudent") ? "active" : ""} ${item.key === "inquiries" && (view === "inquiries" || view === "addInquiry" || view === "viewInquiry") ? "active" : ""} ${item.key === "assign" && view === "assign" ? "active" : ""} ${item.key === "schedule" && view === "schedule" ? "active" : ""} ${item.key === "attendance" && (view === "attendance" || view === "attendanceCalendar") ? "active" : ""} ${item.key === "license" && view === "license" ? "active" : ""} ${item.key === "vehicle" && view === "vehicle" ? "active" : ""}`}
               onClick={() => setView(item.key)}
             >
               <item.icon size={18} />
@@ -481,6 +485,8 @@ export default function ReceptionDashboard() {
             {view === "schedule" && "Schedule"}
             {view === "attendance" && "Attendance"}
             {view === "attendanceCalendar" && `Attendance — ${attSelectedStudent?.name || ""}`}
+            {view === "license" && "License Services"}
+            {view === "vehicle" && "Vehicle Services"}
           </h1>
           <div className="topbar-right">
             <span className="user-badge" style={{ background: "var(--primary)", color: "#fff" }}>Reception</span>
@@ -1434,6 +1440,14 @@ export default function ReceptionDashboard() {
               student={attSelectedStudent}
               onBack={() => { setView("attendance"); setAttSelectedStudent(null); }}
             />
+          )}
+
+          {view === "license" && (
+            <LicenseServicesSection branchId={profile?.branchId} branchName={branchName} />
+          )}
+
+          {view === "vehicle" && (
+            <VehicleServicesSection branchId={profile?.branchId} branchName={branchName} />
           )}
         </main>
       </div>

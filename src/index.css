@@ -606,6 +606,15 @@ textarea.form-input {
   color: white;
 }
 
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+@media (max-width: 640px) {
+  .form-grid { grid-template-columns: 1fr; }
+}
+
 .course-add-bar {
   display: flex;
   align-items: center;

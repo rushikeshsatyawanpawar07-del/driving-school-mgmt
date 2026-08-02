@@ -137,5 +137,21 @@ service cloud.firestore {
       allow read: if isAuth();
       allow write: if isOwner() || isReceptionistOrAuth();
     }
+
+    // ── licenseServices ──
+    match /licenseServices/{docId} {
+      allow read: if isOwner() || isReceptionistOrAuth();
+      allow create: if isOwner() || isReceptionistOrAuth();
+      allow update: if isOwner() || isReceptionistOrAuth();
+      allow delete: if isOwner();
+    }
+
+    // ── vehicleServices ──
+    match /vehicleServices/{docId} {
+      allow read: if isOwner() || isReceptionistOrAuth();
+      allow create: if isOwner() || isReceptionistOrAuth();
+      allow update: if isOwner() || isReceptionistOrAuth();
+      allow delete: if isOwner();
+    }
   }
 }
