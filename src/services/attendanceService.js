@@ -66,6 +66,10 @@ export async function markAttendance(studentId, date, present, branchId, km = 5,
 
   if (!student.trainingStartDate) throw new Error("Training has not started yet.");
 
+  const validTill = student.maximumValidDate || addDays(student.trainingStartDate, VALIDITY_DAYS);
+  if (date < student.trainingStartDate) throw new Error("Attendance can be marked only from the training start date.");
+  if (date > validTill) throw new Error(`Attendance can be marked only within ${VALIDITY_DAYS} days of training (valid till ${validTill}).`);
+
   const status = computeStatus(student);
   if (status === "completed") throw new Error("Course already completed.");
   if (status === "expired") throw new Error("Training validity expired. Penalty required.");

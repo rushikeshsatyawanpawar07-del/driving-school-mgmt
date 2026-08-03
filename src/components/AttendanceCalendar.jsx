@@ -2,16 +2,12 @@ import { useState, useEffect } from "react";
 import { ArrowLeft } from "lucide-react";
 import { db } from "../firebase";
 import { collection, query, where, getDocs } from "firebase/firestore";
-import { getCourseTotalClasses } from "../config/schoolConfig";
+import { getCourseTotalClasses, VALIDITY_DAYS } from "../config/schoolConfig";
 import { computeStatus } from "../services/attendanceService";
 
 export default function AttendanceCalendar({ student, onBack }) {
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [calMonth, setCalMonth] = useState(() => {
-    const d = new Date();
-    return { year: d.getFullYear(), month: d.getMonth() };
-  });
   const [notePopup, setNotePopup] = useState(null);
 
   useEffect(() => {
@@ -32,15 +28,21 @@ export default function AttendanceCalendar({ student, onBack }) {
   const totalClasses = getCourseTotalClasses(student.course, student.totalClasses);
 
   const renderCalendar = () => {
-    const { year, month } = calMonth;
-    const firstDay = new Date(year, month, 1).getDay();
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
     const todayStr = new Date().toISOString().split("T")[0];
+    const start = student.trainingStartDate;
+    const end = student.maximumValidDate || (() => { const d = new Date(start + "T00:00:00"); d.setDate(d.getDate() + VALIDITY_DAYS); return d.toISOString().split("T")[0]; })();
+    const dates = [];
+    let cursor = new Date(start + "T00:00:00");
+    const last = new Date(end + "T00:00:00");
+    while (cursor <= last) {
+      dates.push(cursor.toISOString().split("T")[0]);
+      cursor.setDate(cursor.getDate() + 1);
+    }
+    const leading = new Date(start + "T00:00:00").getDay();
     const cells = [];
-    for (let i = 0; i < firstDay; i++) cells.push(<div key={`empty-${i}`} />);
-    for (let d = 1; d <= daysInMonth; d++) {
-      const dateStr = `${year}-${String(month + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-      const day = new Date(year, month, d).getDay();
+    for (let i = 0; i < leading; i++) cells.push(<div key={`empty-${i}`} />);
+    dates.forEach((dateStr) => {
+      const day = new Date(dateStr + "T00:00:00").getDay();
       const isMonday = day === 1;
       const record = records.find((r) => r.date === dateStr);
       const isToday = dateStr === todayStr;
@@ -50,7 +52,7 @@ export default function AttendanceCalendar({ student, onBack }) {
       if (isMonday) { bg = "#1F2937"; color = "#fff"; }
       else if (record?.present === true) { bg = "#059669"; color = "#fff"; }
       else if (record?.present === false) { bg = "#DC2626"; color = "#fff"; }
-      else if (isFuture || !student.trainingStartDate || dateStr < student.trainingStartDate) { bg = "#fff"; color = "#9CA3AF"; }
+      else if (isFuture) { bg = "#fff"; color = "#9CA3AF"; }
       if (isToday && !isMonday && !record) { bg = "#EFF6FF"; color = "#2563EB"; }
       cells.push(
         <div key={dateStr} style={{
@@ -63,7 +65,7 @@ export default function AttendanceCalendar({ student, onBack }) {
         title={isMonday ? "Holiday (Monday)" : record ? (record.present ? "Present" : "Absent") : ""}
         onClick={() => { if (record?.kmNote) setNotePopup({ date: dateStr, note: record.kmNote, km: record.km }); }}
         >
-          {d}
+          {Number(dateStr.slice(8))}
           {record?.km > 5 && (
             <span style={{
               position: "absolute", top: 1, right: 1,
@@ -87,7 +89,7 @@ export default function AttendanceCalendar({ student, onBack }) {
           )}
         </div>
       );
-    }
+    });
     return (
       <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 4 }}>
         {["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map((n) => (
@@ -97,8 +99,6 @@ export default function AttendanceCalendar({ student, onBack }) {
       </div>
     );
   };
-
-  const monthLabel = new Date(calMonth.year, calMonth.month).toLocaleString("default", { month: "long", year: "numeric" });
 
   return (
     <div className="card">
@@ -119,19 +119,15 @@ export default function AttendanceCalendar({ student, onBack }) {
         <div className="table-loader"><div className="spinner" /></div>
       ) : (
         <>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
-            <button className="btn btn-secondary" onClick={() => setCalMonth((p) => {
-              const m = p.month - 1;
-              return m < 0 ? { year: p.year - 1, month: 11 } : { year: p.year, month: m };
-            })} style={{ fontSize: 13 }}>← Prev</button>
-            <span style={{ fontWeight: 600, fontSize: 15 }}>{monthLabel}</span>
-            <button className="btn btn-secondary" onClick={() => setCalMonth((p) => {
-              const m = p.month + 1;
-              return m > 11 ? { year: p.year + 1, month: 0 } : { year: p.year, month: m };
-            })} style={{ fontSize: 13 }}>Next →</button>
-          </div>
+          {!student.trainingStartDate ? (
+            <div className="empty-state">Training has not started yet.</div>
+          ) : (
+            <div style={{ marginBottom: 16, fontSize: 13, color: "var(--gray-600)" }}>
+              Training window: <strong>{student.trainingStartDate}</strong> → <strong>{student.maximumValidDate || (() => { const d = new Date(student.trainingStartDate + "T00:00:00"); d.setDate(d.getDate() + VALIDITY_DAYS); return d.toISOString().split("T")[0]; })()}</strong> ({VALIDITY_DAYS} days)
+            </div>
+          )}
 
-          {renderCalendar()}
+          {student.trainingStartDate && renderCalendar()}
 
           <div style={{ display: "flex", gap: 16, marginTop: 12, flexWrap: "wrap" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12 }}><div style={{ width: 14, height: 14, borderRadius: 4, background: "#059669" }} /> Present</div>

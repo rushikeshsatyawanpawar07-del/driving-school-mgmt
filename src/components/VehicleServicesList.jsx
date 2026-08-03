@@ -279,11 +279,7 @@ export default function VehicleServicesList({ branchId, branchName }) {
                 style={{ position: "fixed", inset: 0, zIndex: 9 }}
                 onClick={() => setDropdownOpen(false)}
               />
-              <div style={{
-                position: "absolute", top: "100%", right: 0, marginTop: 4, zIndex: 10,
-                background: "#fff", border: "1px solid #ddd", borderRadius: 8, minWidth: 200,
-                boxShadow: "0 4px 12px rgba(0,0,0,0.12)", overflow: "hidden",
-              }}>
+              <div className="services-dropdown">
                 {filterOptions.map((o) => (
                   <div
                     key={o.key}
