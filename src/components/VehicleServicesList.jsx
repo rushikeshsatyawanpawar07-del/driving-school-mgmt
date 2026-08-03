@@ -4,7 +4,7 @@ import TransferOfOwnershipSection from "./TransferOfOwnershipSection";
 import PucSection from "./PucSection";
 import InsuranceSection from "./InsuranceSection";
 import HypothicationSection from "./HypothicationSection";
-import { Search, Eye, Pencil, Trash2, ArrowLeft, Car, Phone, Wallet, StickyNote, Users, ChevronDown, BadgeAlert, Calendar, MessageCircle, Check } from "lucide-react";
+import { Search, Eye, Pencil, Trash2, ArrowLeft, Phone, Users, ChevronDown, ChevronRight, BadgeAlert, Calendar, MessageCircle, Check } from "lucide-react";
 
 const SERVICE_LABELS = {
   transfer: "Transfer of Ownership",
@@ -311,7 +311,7 @@ export default function VehicleServicesList({ branchId, branchName }) {
         </p>
       ) : (
         <>
-          <div className="table-wrapper">
+          <div className="table-wrapper desktop-table">
             <table className="data-table">
               <thead>
                 <tr>
@@ -353,19 +353,22 @@ export default function VehicleServicesList({ branchId, branchName }) {
             </table>
           </div>
 
-          <div className="mobile-cards" style={{ marginTop: 12 }}>
+          <div className="mobile-cards" style={{ marginTop: 4 }}>
             {filtered.map((r) => (
-              <div key={r.id} className="data-card">
-                <div className="data-card-row"><span className="data-card-label"><Users size={14} /></span><span className="data-card-value">{displayName(r)}</span></div>
-                <div className="data-card-row"><span className="data-card-label"><Phone size={14} /></span><span className="data-card-value">{displayPhone(r)}</span></div>
-                <div className="data-card-row"><span className="data-card-label"><Car size={14} /></span><span className="data-card-value">{SERVICE_LABELS[r.serviceType] || r.serviceType || "—"}</span></div>
-                <div className="data-card-row"><span className="data-card-label"><Wallet size={14} /></span><span className="data-card-value">₹{(r.totalFees || 0).toLocaleString()} / Paid ₹{(r.feesPaid || 0).toLocaleString()}</span></div>
-                {r.note && <div className="data-card-row"><span className="data-card-label"><StickyNote size={14} /></span><span className="data-card-value">{r.note}</span></div>}
-                <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
-                  <button className="btn btn-sm" onClick={() => setDetailRecord(r)}><Eye size={14} style={{ marginRight: 4 }} />View</button>
-                  <button className="btn btn-sm" onClick={() => setEditRecord(r)}><Pencil size={14} style={{ marginRight: 4 }} />Edit</button>
-                  <button className="btn btn-sm" onClick={() => handleDelete(r.id, displayName(r))}><Trash2 size={14} style={{ marginRight: 4 }} />Delete</button>
+              <div
+                key={r.id}
+                className="services-list-row"
+                onClick={() => setDetailRecord(r)}
+              >
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div className="services-list-name">{displayName(r)}</div>
+                  <div className="services-list-sub">
+                    <Phone size={12} style={{ marginRight: 4, verticalAlign: "middle" }} />
+                    {displayPhone(r)}
+                  </div>
                 </div>
+                <span className="badge badge-primary">{SERVICE_LABELS[r.serviceType] || r.serviceType || "—"}</span>
+                <ChevronRight size={16} style={{ color: "var(--gray-400)", flexShrink: 0 }} />
               </div>
             ))}
           </div>
