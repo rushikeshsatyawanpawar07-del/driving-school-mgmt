@@ -71,6 +71,14 @@ service cloud.firestore {
       );
       allow create: if isOwner() || (isReceptionistOrAuth() && request.resource.data.branchId == getReceptionistBranch(request.auth.uid));
       allow update: if isOwner() || (isTeacher() && resource.data.assignedTeacherId == request.auth.uid && isTeacherForBranch(resource.data.branchId)) || (isReceptionistOrAuth() && resource.data.branchId == getReceptionistBranch(request.auth.uid)) || (isClient() && resource.data.clientAuthUid == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['trainingProgress', 'trainingStatus']));
+      allow delete: if isOwner() || (isReceptionistOrAuth() && resource.data.branchId == getReceptionistBranch(request.auth.uid));
+    }
+
+    // ── completedStudents ──
+    match /completedStudents/{docId} {
+      allow read: if isOwner() || isReceptionistOrAuth();
+      allow create: if isOwner() || (isReceptionistOrAuth() && request.resource.data.branchId == getReceptionistBranch(request.auth.uid));
+      allow update: if isOwner();
       allow delete: if isOwner();
     }
 

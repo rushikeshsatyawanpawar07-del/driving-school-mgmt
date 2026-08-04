@@ -1,5 +1,5 @@
 import {
-  collection, addDoc, setDoc, updateDoc, deleteDoc, doc,
+  collection, addDoc, setDoc, updateDoc, deleteDoc, doc, writeBatch, onSnapshot,
   getDocs, getDoc, query, orderBy, where, serverTimestamp, runTransaction
 } from "firebase/firestore";
 import { db } from "../firebase";
@@ -7,6 +7,7 @@ import { SCHOOL } from "../config/schoolConfig";
 import { generateStudentReminders } from "./licenseReminderService";
 
 const STUDENTS = "students";
+const COMPLETED = "completedStudents";
 const TEACHERS = "teachers";
 const USERS = "user";
 const PREFIX = SCHOOL.studentIdPrefix;
@@ -63,6 +64,54 @@ export async function getStudentsByTeacher(teacherUid, branchId) {
 export async function getStudent(id) {
   const snap = await getDoc(doc(db, STUDENTS, id));
   return snap.exists() ? { id: snap.id, ...snap.data() } : null;
+}
+
+export async function getCompletedStudents(branchId) {
+  let constraints = [orderBy("name")];
+  if (branchId) constraints = [where("branchId", "==", branchId), orderBy("name")];
+  try {
+    const snap = await getDocs(query(collection(db, COMPLETED), ...constraints));
+    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  } catch (e) {
+    console.error("getCompletedStudents failed:", e?.message || e);
+    return [];
+  }
+}
+
+export function subscribeCompletedStudents(branchId, onData, onError) {
+  let constraints = [orderBy("name")];
+  if (branchId) constraints = [where("branchId", "==", branchId), orderBy("name")];
+  return onSnapshot(
+    query(collection(db, COMPLETED), ...constraints),
+    (snap) => onData(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
+    (err) => {
+      console.error("completedStudents listen failed:", err?.message || err);
+      if (onError) onError(err);
+    }
+  );
+}
+
+export async function completeStudent(id) {
+  const snap = await getDoc(doc(db, STUDENTS, id));
+  if (!snap.exists()) throw new Error("Student not found");
+  const data = snap.data();
+
+  await setDoc(doc(db, COMPLETED, id), {
+    ...data,
+    status: "completed",
+    trainingStatus: "completed",
+    completedAt: serverTimestamp(),
+  });
+
+  try {
+    const schedSnap = await getDocs(query(collection(db, "schedules"), where("studentId", "==", id)));
+    const batch = writeBatch(db);
+    schedSnap.docs.forEach((d) => batch.delete(d.ref));
+    await batch.commit();
+  } catch { /* schedule cleanup best-effort */ }
+
+  await deleteDoc(doc(db, STUDENTS, id));
+  return { id, ...data };
 }
 
 export async function getStudentByAuthUid(authUid) {

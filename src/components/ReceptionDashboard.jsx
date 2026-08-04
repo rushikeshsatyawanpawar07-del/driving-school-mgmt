@@ -10,7 +10,7 @@ import {
   getInquiries, addInquiry, updateInquiry, deleteInquiry, checkFollowUps, markFollowUpSent,
 } from "../services/inquiryService";
 import {
-  getStudents, addStudent, updateStudent, deleteStudent, getStudent, recordPayment, assignStudentToTeacher,
+  getStudents, addStudent, updateStudent, deleteStudent, getStudent, recordPayment, assignStudentToTeacher, completeStudent,
 } from "../services/studentService";
 import {
   getTeachers,
@@ -29,6 +29,7 @@ import StudentForm from "./StudentForm";
 import LicenseReminderSection from "./LicenseReminderSection";
 import LicenseServicesSection from "./LicenseServicesSection";
 import VehicleServicesSection from "./VehicleServicesSection";
+import CompletedStudentsSection from "./CompletedStudentsSection";
 import ConfirmModal from "./ConfirmModal";
 import AttendanceCalendar from "./AttendanceCalendar";
 import { SCHOOL } from "../config/schoolConfig";
@@ -395,6 +396,16 @@ export default function ReceptionDashboard() {
     setStudentDeleting(null);
   };
 
+  const handleCompleteStudent = async (id) => {
+    setStudentDeleting(id);
+    try {
+      await completeStudent(id);
+      addNotification("Student marked as completed");
+      loadStudents();
+    } catch { addNotification("Failed to complete student", "error"); }
+    setStudentDeleting(null);
+  };
+
   const handlePayment = async () => {
     const amt = Number(paymentAmount);
     if (!paymentAmount || isNaN(amt) || amt <= 0) {
@@ -429,6 +440,7 @@ export default function ReceptionDashboard() {
     { key: "attendance", label: "Attendance", icon: ClipboardCheck },
     { key: "license", label: "License Services", icon: Car },
     { key: "vehicle", label: "Vehicle Services", icon: Car },
+    { key: "completedStudents", label: "Completed Students", icon: CheckCircle },
   ];
 
   return (
@@ -445,7 +457,7 @@ export default function ReceptionDashboard() {
           {navItems.map((item) => (
             <button
               key={item.key}
-              className={`sidebar-link ${item.key === "dashboard" && view === "dashboard" ? "active" : ""} ${item.key === "students" && (view === "students" || view === "addStudent" || view === "viewStudent") ? "active" : ""} ${item.key === "inquiries" && (view === "inquiries" || view === "addInquiry" || view === "viewInquiry") ? "active" : ""} ${item.key === "assign" && view === "assign" ? "active" : ""} ${item.key === "schedule" && view === "schedule" ? "active" : ""} ${item.key === "attendance" && (view === "attendance" || view === "attendanceCalendar") ? "active" : ""} ${item.key === "license" && view === "license" ? "active" : ""} ${item.key === "vehicle" && view === "vehicle" ? "active" : ""}`}
+              className={`sidebar-link ${item.key === "dashboard" && view === "dashboard" ? "active" : ""} ${item.key === "students" && (view === "students" || view === "addStudent" || view === "viewStudent") ? "active" : ""} ${item.key === "inquiries" && (view === "inquiries" || view === "addInquiry" || view === "viewInquiry") ? "active" : ""} ${item.key === "assign" && view === "assign" ? "active" : ""} ${item.key === "schedule" && view === "schedule" ? "active" : ""} ${item.key === "attendance" && (view === "attendance" || view === "attendanceCalendar") ? "active" : ""} ${item.key === "license" && view === "license" ? "active" : ""} ${item.key === "vehicle" && view === "vehicle" ? "active" : ""} ${item.key === "completedStudents" && view === "completedStudents" ? "active" : ""}`}
               onClick={() => setView(item.key)}
             >
               <item.icon size={18} />
@@ -487,6 +499,7 @@ export default function ReceptionDashboard() {
             {view === "attendanceCalendar" && `Attendance — ${attSelectedStudent?.name || ""}`}
             {view === "license" && "License Services"}
             {view === "vehicle" && "Vehicle Services"}
+            {view === "completedStudents" && "Completed Students"}
           </h1>
           <div className="topbar-right">
             <span className="user-badge" style={{ background: "var(--primary)", color: "#fff" }}>Reception</span>
@@ -676,7 +689,8 @@ export default function ReceptionDashboard() {
                                     {s.studentId && (
                                       <button className="btn btn-icon" title="Copy Student ID" onClick={() => { navigator.clipboard.writeText(s.studentId).catch(() => {}); addNotification("Student ID copied!"); }}><Copy size={18} /></button>
                                     )}
-                                    <button className="btn btn-icon btn-delete" title="Delete" disabled={deleting === s.id} onClick={() => setConfirm({ message: `Delete ${s.name}?`, onConfirm: () => handleDeleteStudent(s.id) })}><Trash2 size={18} /></button>
+                                    <button className="btn btn-icon btn-success" title="Mark as Completed" disabled={studentDeleting === s.id} onClick={() => setConfirm({ title: "Mark as Completed", message: `Mark ${s.name} as completed? They will move to Completed Students and be removed from the active student list, assignment and schedule.`, onConfirm: () => handleCompleteStudent(s.id) })}><CheckCircle size={18} /></button>
+                                    <button className="btn btn-icon btn-delete" title="Delete" disabled={studentDeleting === s.id} onClick={() => setConfirm({ message: `Delete ${s.name}?`, onConfirm: () => handleDeleteStudent(s.id) })}><Trash2 size={18} /></button>
                                   </div>
                                 </td>
                               </tr>
@@ -704,7 +718,8 @@ export default function ReceptionDashboard() {
                               {s.studentId && (
                                 <button className="btn btn-sm" onClick={() => { navigator.clipboard.writeText(s.studentId).catch(() => {}); addNotification("Student ID copied!"); }}><Copy size={16} /> Copy ID</button>
                               )}
-                              <button className="btn btn-sm btn-danger" disabled={deleting === s.id} onClick={() => setConfirm({ message: `Delete ${s.name}?`, onConfirm: () => handleDeleteStudent(s.id) })}><Trash2 size={16} /> Delete</button>
+                              <button className="btn btn-sm btn-success" disabled={studentDeleting === s.id} onClick={() => setConfirm({ title: "Mark as Completed", message: `Mark ${s.name} as completed? They will move to Completed Students and be removed from the active student list, assignment and schedule.`, onConfirm: () => handleCompleteStudent(s.id) })}><CheckCircle size={16} /> Complete</button>
+                              <button className="btn btn-sm btn-danger" disabled={studentDeleting === s.id} onClick={() => setConfirm({ message: `Delete ${s.name}?`, onConfirm: () => handleDeleteStudent(s.id) })}><Trash2 size={16} /> Delete</button>
                             </div>
                           </div>
                         );
@@ -1449,11 +1464,15 @@ export default function ReceptionDashboard() {
           {view === "vehicle" && (
             <VehicleServicesSection branchId={profile?.branchId} branchName={branchName} />
           )}
+
+          {view === "completedStudents" && (
+            <CompletedStudentsSection branchId={profile?.branchId} branchName={branchName} />
+          )}
         </main>
       </div>
       <ConfirmModal
         open={!!confirm}
-        title="Confirm Delete"
+        title={confirm?.title || "Confirm Delete"}
         message={confirm?.message || ""}
         onConfirm={() => { const fn = confirm?.onConfirm; setConfirm(null); if (fn) fn(); }}
         onCancel={() => setConfirm(null)}

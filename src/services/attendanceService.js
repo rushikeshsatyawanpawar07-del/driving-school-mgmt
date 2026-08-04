@@ -1,5 +1,6 @@
 import { TRAINING_DAYS, VALIDITY_DAYS, getCourseTotalClasses } from "../config/schoolConfig";
 import { checkCourseCompletion } from "./licenseReminderService";
+import { completeStudent } from "./studentService";
 import { db } from "../firebase";
 import { doc, getDoc, getDocs, getDocsFromServer, updateDoc, addDoc, collection, query, where, serverTimestamp, writeBatch } from "firebase/firestore";
 
@@ -26,6 +27,17 @@ export function computeStatus(student) {
   if (progress >= totalClasses) return "completed";
   if (today > maxDate) return "expired";
   return "active";
+}
+
+async function tryAutoComplete(studentId, newProgress, student) {
+  const totalClasses = getCourseTotalClasses(student.course, student.totalClasses);
+  if (newProgress >= totalClasses) {
+    try {
+      await completeStudent(studentId);
+    } catch (e) {
+      console.warn("Auto-complete failed for student:", studentId, e?.message || e);
+    }
+  }
 }
 
 export async function startTraining(studentId, startDate) {
@@ -55,6 +67,7 @@ async function recalcProgress(studentId, student) {
     trainingStatus: newStatus,
   });
   checkCourseCompletion(studentId).catch(() => {});
+  tryAutoComplete(studentId, newProgress, student).catch(() => {});
 }
 
 export async function markAttendance(studentId, date, present, branchId, km = 5, kmNote = "") {
@@ -98,6 +111,15 @@ export async function markAttendance(studentId, date, present, branchId, km = 5,
       ...kmData,
     });
   }
+
+  if (present) {
+    const totalClasses = getCourseTotalClasses(student.course, student.totalClasses);
+    const currentProgress = Number(student.trainingProgress) || 0;
+    const kmDays = Math.round((Number(km) || 5) / 5);
+    if (currentProgress + kmDays >= totalClasses) {
+      tryAutoComplete(studentId, currentProgress + kmDays, student).catch(() => {});
+    }
+  }
 }
 
 export async function confirmAttendance(attendanceId) {
@@ -129,6 +151,8 @@ export async function confirmAttendance(attendanceId) {
     trainingProgress: newProgress,
     trainingStatus: newStatus,
   });
+
+  tryAutoComplete(att.studentId, newProgress, student).catch(() => {});
 }
 
 export async function autoConfirmPending() {
@@ -238,5 +262,6 @@ export async function syncProgress(studentId) {
       trainingProgress: newProgress,
       trainingStatus: newStatus,
     });
+    tryAutoComplete(studentId, newProgress, student).catch(() => {});
   }
 }

@@ -7,7 +7,7 @@ import { useAuth } from "../context/AuthContext";
 import { useNotification } from "../context/NotificationContext";
 import { useBranch } from "../context/BranchContext";
 import {
-  getStudents, addStudent, updateStudent, deleteStudent, getStudent, recordPayment, assignStudentToTeacher,
+  getStudents, addStudent, updateStudent, deleteStudent, getStudent, recordPayment, assignStudentToTeacher, completeStudent,
 } from "../services/studentService";
 import {
   getTeachers, addTeacher, updateTeacher, deleteTeacher, toggleTeacherStatus,
@@ -28,6 +28,7 @@ import {
 import LicenseReminderSection from "./LicenseReminderSection";
 import LicenseServicesSection from "./LicenseServicesSection";
 import VehicleServicesSection from "./VehicleServicesSection";
+import CompletedStudentsSection from "./CompletedStudentsSection";
 import ConfirmModal from "./ConfirmModal";
 
 const MORNING_SLOTS = [
@@ -352,6 +353,16 @@ export default function OwnerDashboard() {
       addNotification("Student deleted");
       loadStudents();
     } catch { addNotification("Failed to delete student", "error"); }
+    setDeleting(null);
+  };
+
+  const handleCompleteStudent = async (id) => {
+    setDeleting(id);
+    try {
+      await completeStudent(id);
+      addNotification("Student marked as completed");
+      loadStudents();
+    } catch { addNotification("Failed to complete student", "error"); }
     setDeleting(null);
   };
 
@@ -836,6 +847,7 @@ export default function OwnerDashboard() {
     { key: "complaints", label: "Complaints", icon: MessageCircle },
     { key: "license", label: "License Services", icon: Car },
     { key: "vehicle", label: "Vehicle Services", icon: Car },
+    { key: "completedStudents", label: "Completed Students", icon: CheckCircle },
   ];
 
   const isTeachersActive = view === "teachers" || view === "addTeacher";
@@ -857,7 +869,7 @@ export default function OwnerDashboard() {
           {navItems.map((item) => (
             <button
               key={item.key}
-              className={`sidebar-link ${item.key === "dashboard" && view === "dashboard" ? "active" : ""} ${item.key === "students" && (view === "students" || view === "addStudent" || view === "viewStudent") ? "active" : ""} ${item.key === "teachers" && isTeachersActive ? "active" : ""} ${item.key === "assign" && view === "assign" ? "active" : ""} ${item.key === "inquiries" && (view === "inquiries" || view === "addInquiry" || view === "viewInquiry") ? "active" : ""} ${item.key === "reception" && isReceptionActive ? "active" : ""} ${item.key === "complaints" && view === "complaints" ? "active" : ""} ${item.key === "license" && view === "license" ? "active" : ""} ${item.key === "vehicle" && view === "vehicle" ? "active" : ""}`}
+              className={`sidebar-link ${item.key === "dashboard" && view === "dashboard" ? "active" : ""} ${item.key === "students" && (view === "students" || view === "addStudent" || view === "viewStudent") ? "active" : ""} ${item.key === "teachers" && isTeachersActive ? "active" : ""} ${item.key === "assign" && view === "assign" ? "active" : ""} ${item.key === "inquiries" && (view === "inquiries" || view === "addInquiry" || view === "viewInquiry") ? "active" : ""} ${item.key === "reception" && isReceptionActive ? "active" : ""} ${item.key === "complaints" && view === "complaints" ? "active" : ""} ${item.key === "license" && view === "license" ? "active" : ""} ${item.key === "vehicle" && view === "vehicle" ? "active" : ""} ${item.key === "completedStudents" && view === "completedStudents" ? "active" : ""}`}
               onClick={() => { setView(item.key); setSidebarOpen(false); }}
               style={{ position: "relative" }}
             >
@@ -929,6 +941,7 @@ export default function OwnerDashboard() {
             {view === "complaints" && "Complaints"}
             {view === "license" && "License Services"}
             {view === "vehicle" && "Vehicle Services"}
+            {view === "completedStudents" && "Completed Students"}
           </h1>
           <div className="topbar-right">
             {branches.length > 0 && (
@@ -1169,6 +1182,7 @@ export default function OwnerDashboard() {
                                   {s.studentId && (
                                     <button className="btn btn-icon" title="Copy Student ID" onClick={() => { navigator.clipboard.writeText(s.studentId).catch(() => {}); addNotification("Student ID copied!"); }}><Copy size={18} /></button>
                                   )}
+                                  <button className="btn btn-icon btn-success" title="Mark as Completed" disabled={deleting === s.id} onClick={() => setConfirm({ title: "Mark as Completed", message: `Mark ${s.name} as completed? They will move to Completed Students and be removed from the active student list, assignment and schedule.`, onConfirm: () => handleCompleteStudent(s.id) })}><CheckCircle size={18} /></button>
                                   <button className="btn btn-icon btn-delete" title="Delete" disabled={deleting === s.id} onClick={() => setConfirm({ message: `Delete ${s.name}?`, onConfirm: () => handleDelete(s.id) })}><Trash2 size={18} /></button>
                                 </div>
                               </td>
@@ -1197,6 +1211,7 @@ export default function OwnerDashboard() {
                             {s.studentId && (
                               <button className="btn btn-sm" onClick={() => { navigator.clipboard.writeText(s.studentId).catch(() => {}); addNotification("Student ID copied!"); }}><Copy size={16} /> Copy ID</button>
                             )}
+                            <button className="btn btn-sm btn-success" disabled={deleting === s.id} onClick={() => setConfirm({ title: "Mark as Completed", message: `Mark ${s.name} as completed? They will move to Completed Students and be removed from the active student list, assignment and schedule.`, onConfirm: () => handleCompleteStudent(s.id) })}><CheckCircle size={16} /> Complete</button>
                             <button className="btn btn-sm btn-danger" disabled={deleting === s.id}                                         onClick={() => setConfirm({ message: `Delete ${s.name}?`, onConfirm: () => handleDelete(s.id) })}><Trash2 size={16} /> Delete</button>
                           </div>
                         </div>
@@ -2743,11 +2758,15 @@ export default function OwnerDashboard() {
           {view === "vehicle" && (
             <VehicleServicesSection branchId={selectedBranch?.id} branchName={selectedBranch?.name} />
           )}
+
+          {view === "completedStudents" && (
+            <CompletedStudentsSection branchId={selectedBranch?.id} branchName={selectedBranch?.name} />
+          )}
         </main>
       </div>
       <ConfirmModal
         open={!!confirm}
-        title="Confirm Delete"
+        title={confirm?.title || "Confirm Delete"}
         message={confirm?.message || ""}
         onConfirm={() => { const fn = confirm?.onConfirm; setConfirm(null); if (fn) fn(); }}
         onCancel={() => setConfirm(null)}
