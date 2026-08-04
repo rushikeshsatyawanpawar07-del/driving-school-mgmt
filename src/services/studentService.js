@@ -78,6 +78,13 @@ export async function getCompletedStudents(branchId) {
   }
 }
 
+export async function getCompletedStudentsByTeacher(teacherUid, branchId) {
+  const snap = await getDocs(query(collection(db, COMPLETED), where("assignedTeacherId", "==", teacherUid)));
+  let list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  if (branchId) list = list.filter((s) => s.branchId === branchId);
+  return list.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+}
+
 export function subscribeCompletedStudents(branchId, onData, onError) {
   let constraints = [orderBy("name")];
   if (branchId) constraints = [where("branchId", "==", branchId), orderBy("name")];

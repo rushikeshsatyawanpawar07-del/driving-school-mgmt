@@ -6,9 +6,9 @@ import { auth, db } from "../firebase";
 import { useAuth } from "../context/AuthContext";
 import { useNotification } from "../context/NotificationContext";
 import { useBranch } from "../context/BranchContext";
-import { getStudentsByTeacher } from "../services/studentService";
+import { getStudentsByTeacher, getCompletedStudentsByTeacher } from "../services/studentService";
 import { markAttendance, startTraining, isMonday, computeStatus, autoConfirmPending, syncProgress } from "../services/attendanceService";
-import { LayoutDashboard, Users, ClipboardList, Calendar, Car, Phone, User, BookOpen, Wallet, Play, AlertTriangle } from "lucide-react";
+import { LayoutDashboard, Users, ClipboardList, Calendar, Car, Phone, User, BookOpen, Wallet, Play, AlertTriangle, X, CheckCircle } from "lucide-react";
 import { SCHOOL, TRAINING_DAYS, VALIDITY_DAYS, getCourseTotalClasses } from "../config/schoolConfig";
 import StudentTrainingCalendar from "./StudentTrainingCalendar";
 
@@ -31,6 +31,10 @@ export default function TeacherDashboard() {
   const [calStudent, setCalStudent] = useState(null);
   const [kmValues, setKmValues] = useState({});
   const [kmNotes, setKmNotes] = useState({});
+  const [showCompleted, setShowCompleted] = useState(false);
+  const [completedList, setCompletedList] = useState([]);
+  const [completedLoading, setCompletedLoading] = useState(false);
+  const [completedError, setCompletedError] = useState("");
   const KM_OPTIONS = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50];
 
   const addDaysLocal = (dateStr, days) => {
@@ -108,6 +112,26 @@ export default function TeacherDashboard() {
       addNotification(`Attendance sent for confirmation (${km}km)`);
     } catch { addNotification("Failed to mark attendance", "error"); }
     setMarkingId(null);
+  };
+
+  const openCompleted = async () => {
+    setShowCompleted(true);
+    setCompletedLoading(true);
+    setCompletedError("");
+    try {
+      const data = user?.uid ? await getCompletedStudentsByTeacher(user.uid, selectedBranch?.id) : [];
+      setCompletedList(data);
+    } catch (e) {
+      setCompletedError(e?.message || "Failed to load completed students.");
+    }
+    setCompletedLoading(false);
+  };
+
+  const fmtCompletedDate = (ts) => {
+    if (!ts) return "—";
+    if (ts?.toDate) return ts.toDate().toLocaleDateString();
+    if (ts?.seconds) return new Date(ts.seconds * 1000).toLocaleDateString();
+    return String(ts);
   };
 
   const handleLogout = async () => {
@@ -191,8 +215,8 @@ export default function TeacherDashboard() {
                     <p className="stat-number">{students.filter((s) => (s.trainingStatus || computeStatus(s)) === "active").length}</p>
                   </div>
                 </div>
-                <div className="stat-card">
-                  <div className="stat-icon stat-icon-purple"><Calendar size={24} /></div>
+                <div className="stat-card" style={{ cursor: "pointer" }} onClick={openCompleted} title="View completed students">
+                  <div className="stat-icon stat-icon-purple"><CheckCircle size={24} /></div>
                   <div className="stat-body">
                     <h3>Completed</h3>
                     <p className="stat-number">{students.filter((s) => (s.trainingStatus || computeStatus(s)) === "completed").length}</p>
@@ -472,6 +496,45 @@ export default function TeacherDashboard() {
               branchId={teacherData?.branchId}
               onClose={() => setCalStudent(null)}
             />
+          )}
+
+          {showCompleted && (
+            <div className="modal-overlay" onClick={() => setShowCompleted(false)}>
+              <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 560 }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
+                  <h3 style={{ margin: 0, display: "flex", alignItems: "center", gap: 8 }}>
+                    <CheckCircle size={18} style={{ color: "var(--success)" }} /> Completed Students
+                  </h3>
+                  <button className="btn btn-icon" onClick={() => setShowCompleted(false)}><X size={18} /></button>
+                </div>
+                {completedLoading ? (
+                  <div className="table-loader"><div className="spinner" /></div>
+                ) : completedError ? (
+                  <div style={{ textAlign: "center", padding: "24px 0" }}>
+                    <p style={{ color: "var(--danger)", marginBottom: 12 }}>{completedError}</p>
+                    <button className="btn btn-sm" onClick={openCompleted}>Retry</button>
+                  </div>
+                ) : completedList.length === 0 ? (
+                  <p style={{ color: "var(--gray-500)", textAlign: "center", padding: "24px 0" }}>
+                    No completed students yet.
+                  </p>
+                ) : (
+                  <div style={{ maxHeight: 380, overflowY: "auto" }}>
+                    {completedList.map((s) => (
+                      <div key={s.id} className="services-list-row" style={{ cursor: "default" }}>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div className="services-list-name">{s.name}</div>
+                          <div className="services-list-sub">
+                            {s.phone || "—"} · {s.course || "—"} · Completed {fmtCompletedDate(s.completedAt)}
+                          </div>
+                        </div>
+                        <span className="badge badge-success" style={{ flexShrink: 0 }}>Done</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
           )}
 
           {view === "salary" && (

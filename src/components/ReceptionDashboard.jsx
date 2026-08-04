@@ -23,7 +23,7 @@ import {
   LayoutDashboard, Car, User, Wallet, Building2, ClipboardList, Phone, Calendar, BookOpen,
   Eye, Pencil, Trash2, Bell, TriangleAlert, BadgeAlert, CheckCircle, Link2, GraduationCap,
   Users, Mail, CreditCard, Copy, Fingerprint, Sunrise, Sun, Sunset, Bike, CircleOff, Clock, Gauge,
-  Menu, X, CalendarCheck, ClipboardCheck, Search,
+  Menu, X, CalendarCheck, ClipboardCheck, Search, MessageCircle,
 } from "lucide-react";
 import StudentForm from "./StudentForm";
 import LicenseReminderSection from "./LicenseReminderSection";
@@ -406,6 +406,14 @@ export default function ReceptionDashboard() {
     setStudentDeleting(null);
   };
 
+  const handleWhatsAppStudent = (s) => {
+    if (!s.phone) { addNotification("No phone number on record", "error"); return; }
+    let phone = s.phone.toString().replace(/\D/g, "");
+    if (phone.length === 10) phone = "91" + phone;
+    const url = `https://wa.me/${phone}?text=${encodeURIComponent(SCHOOL.studentWelcomeMessage(s))}`;
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
+
   const handlePayment = async () => {
     const amt = Number(paymentAmount);
     if (!paymentAmount || isNaN(amt) || amt <= 0) {
@@ -689,6 +697,7 @@ export default function ReceptionDashboard() {
                                     {s.studentId && (
                                       <button className="btn btn-icon" title="Copy Student ID" onClick={() => { navigator.clipboard.writeText(s.studentId).catch(() => {}); addNotification("Student ID copied!"); }}><Copy size={18} /></button>
                                     )}
+                                    <button className="btn btn-icon btn-whatsapp" title="Send WhatsApp" onClick={() => handleWhatsAppStudent(s)}><MessageCircle size={18} /></button>
                                     <button className="btn btn-icon btn-success" title="Mark as Completed" disabled={studentDeleting === s.id} onClick={() => setConfirm({ title: "Mark as Completed", message: `Mark ${s.name} as completed? They will move to Completed Students and be removed from the active student list, assignment and schedule.`, onConfirm: () => handleCompleteStudent(s.id) })}><CheckCircle size={18} /></button>
                                     <button className="btn btn-icon btn-delete" title="Delete" disabled={studentDeleting === s.id} onClick={() => setConfirm({ message: `Delete ${s.name}?`, onConfirm: () => handleDeleteStudent(s.id) })}><Trash2 size={18} /></button>
                                   </div>
@@ -718,6 +727,7 @@ export default function ReceptionDashboard() {
                               {s.studentId && (
                                 <button className="btn btn-sm" onClick={() => { navigator.clipboard.writeText(s.studentId).catch(() => {}); addNotification("Student ID copied!"); }}><Copy size={16} /> Copy ID</button>
                               )}
+                              <button className="btn btn-sm btn-whatsapp" onClick={() => handleWhatsAppStudent(s)}><MessageCircle size={16} /> WhatsApp</button>
                               <button className="btn btn-sm btn-success" disabled={studentDeleting === s.id} onClick={() => setConfirm({ title: "Mark as Completed", message: `Mark ${s.name} as completed? They will move to Completed Students and be removed from the active student list, assignment and schedule.`, onConfirm: () => handleCompleteStudent(s.id) })}><CheckCircle size={16} /> Complete</button>
                               <button className="btn btn-sm btn-danger" disabled={studentDeleting === s.id} onClick={() => setConfirm({ message: `Delete ${s.name}?`, onConfirm: () => handleDeleteStudent(s.id) })}><Trash2 size={16} /> Delete</button>
                             </div>

@@ -366,6 +366,14 @@ export default function OwnerDashboard() {
     setDeleting(null);
   };
 
+  const handleWhatsAppStudent = (s) => {
+    if (!s.phone) { addNotification("No phone number on record", "error"); return; }
+    let phone = s.phone.toString().replace(/\D/g, "");
+    if (phone.length === 10) phone = "91" + phone;
+    const url = `https://wa.me/${phone}?text=${encodeURIComponent(SCHOOL.studentWelcomeMessage(s))}`;
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
+
   const handleEdit = async (id) => {
     const s = students.find((x) => x.id === id);
     if (!s) return;
@@ -1182,6 +1190,7 @@ export default function OwnerDashboard() {
                                   {s.studentId && (
                                     <button className="btn btn-icon" title="Copy Student ID" onClick={() => { navigator.clipboard.writeText(s.studentId).catch(() => {}); addNotification("Student ID copied!"); }}><Copy size={18} /></button>
                                   )}
+                                  <button className="btn btn-icon btn-whatsapp" title="Send WhatsApp" onClick={() => handleWhatsAppStudent(s)}><MessageCircle size={18} /></button>
                                   <button className="btn btn-icon btn-success" title="Mark as Completed" disabled={deleting === s.id} onClick={() => setConfirm({ title: "Mark as Completed", message: `Mark ${s.name} as completed? They will move to Completed Students and be removed from the active student list, assignment and schedule.`, onConfirm: () => handleCompleteStudent(s.id) })}><CheckCircle size={18} /></button>
                                   <button className="btn btn-icon btn-delete" title="Delete" disabled={deleting === s.id} onClick={() => setConfirm({ message: `Delete ${s.name}?`, onConfirm: () => handleDelete(s.id) })}><Trash2 size={18} /></button>
                                 </div>
@@ -1211,6 +1220,7 @@ export default function OwnerDashboard() {
                             {s.studentId && (
                               <button className="btn btn-sm" onClick={() => { navigator.clipboard.writeText(s.studentId).catch(() => {}); addNotification("Student ID copied!"); }}><Copy size={16} /> Copy ID</button>
                             )}
+                            <button className="btn btn-sm btn-whatsapp" onClick={() => handleWhatsAppStudent(s)}><MessageCircle size={16} /> WhatsApp</button>
                             <button className="btn btn-sm btn-success" disabled={deleting === s.id} onClick={() => setConfirm({ title: "Mark as Completed", message: `Mark ${s.name} as completed? They will move to Completed Students and be removed from the active student list, assignment and schedule.`, onConfirm: () => handleCompleteStudent(s.id) })}><CheckCircle size={16} /> Complete</button>
                             <button className="btn btn-sm btn-danger" disabled={deleting === s.id}                                         onClick={() => setConfirm({ message: `Delete ${s.name}?`, onConfirm: () => handleDelete(s.id) })}><Trash2 size={16} /> Delete</button>
                           </div>

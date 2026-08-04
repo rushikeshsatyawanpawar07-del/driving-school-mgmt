@@ -430,6 +430,8 @@ body {
 .btn-icon:disabled { opacity: 0.4; cursor: not-allowed; }
 .btn-icon.btn-success { background: linear-gradient(135deg, var(--success), #10B981); color: white; }
 .btn-icon.btn-success:hover { background: linear-gradient(135deg, #047857, #059669); }
+.btn-icon.btn-whatsapp { background: #25D366; color: white; }
+.btn-icon.btn-whatsapp:hover { background: #1DA851; }
 .btn-icon.btn-danger { background: linear-gradient(135deg, var(--danger), #F43F5E); color: white; }
 .btn-icon.btn-danger:hover { background: linear-gradient(135deg, #BE123C, #E11D48); }
 
