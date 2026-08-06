@@ -20,6 +20,12 @@ const EVENING_SLOTS = [
 ];
 
 export default function StudentForm({ initialData, branchId, branches, teachers, onSave, onCancel, saving }) {
+  function calcLlValidTo(issueDate) {
+    if (!issueDate) return "";
+    const d = new Date(issueDate);
+    d.setMonth(d.getMonth() + 6);
+    return d.toISOString().split("T")[0];
+  }
   const courseOptions = SCHOOL.courses;
   const [form, setForm] = useState({
     name: "", phone: "", altPhone: "", email: "",
@@ -39,6 +45,7 @@ export default function StudentForm({ initialData, branchId, branches, teachers,
   const [showAddCourse, setShowAddCourse] = useState(false);
   const [newCourseName, setNewCourseName] = useState("");
   const courseDropdownRef = useRef(null);
+  const [llValidToManual, setLlValidToManual] = useState(false);
 
   const [matchedInquiryId, setMatchedInquiryId] = useState(null);
   const [inquiryResults, setInquiryResults] = useState([]);
@@ -94,6 +101,8 @@ export default function StudentForm({ initialData, branchId, branches, teachers,
       });
       setSelectedCourse(course);
       setCourseSearch(course ? course.label : "");
+      const computed = calcLlValidTo(initialData.llValidFrom || "");
+      setLlValidToManual(!!initialData.llValidTo && initialData.llValidTo !== computed);
     }
   }, [initialData]);
 
@@ -297,17 +306,16 @@ export default function StudentForm({ initialData, branchId, branches, teachers,
                 <input className="form-input" type="date" value={form.llValidFrom} onChange={(e) => {
                   const v = e.target.value;
                   const next = { ...form, llValidFrom: v };
-                  if (v && !form.llValidTo) {
-                    const d = new Date(v);
-                    d.setMonth(d.getMonth() + 6);
-                    next.llValidTo = d.toISOString().split("T")[0];
+                  if (v && !llValidToManual) {
+                    next.llValidTo = calcLlValidTo(v);
                   }
+                  setLlValidToManual(false);
                   setForm(next);
                 }} />
               </div>
               <div className="form-group">
                 <label>LL Valid To</label>
-                <input className="form-input" type="date" value={form.llValidTo} onChange={(e) => setForm({ ...form, llValidTo: e.target.value })} />
+                <input className="form-input" type="date" value={form.llValidTo} onChange={(e) => { setForm({ ...form, llValidTo: e.target.value }); setLlValidToManual(true); }} />
               </div>
             </div>
             <div className="form-row">

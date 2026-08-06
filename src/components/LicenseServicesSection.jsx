@@ -80,6 +80,7 @@ export default function LicenseServicesSection({ branchId, branchName }) {
   const [detailRecord, setDetailRecord] = useState(null);
   const [llFollowUps, setLlFollowUps] = useState([]);
   const [formError, setFormError] = useState("");
+  const [llExpiryManual, setLlExpiryManual] = useState(false);
 
   useEffect(() => {
     if (!branchId) return;
@@ -102,10 +103,10 @@ export default function LicenseServicesSection({ branchId, branchName }) {
   useEffect(() => {
     const fu = calcLlFollowUps(form.llIssueDate);
     setLlFollowUps(fu);
-    if (!form.llExpiryDate || form.llExpiryDate === calcLlExpiry(form.llIssueDate)) {
+    if (form.llIssueDate && !llExpiryManual) {
       setForm((prev) => ({ ...prev, llExpiryDate: calcLlExpiry(form.llIssueDate) }));
     }
-  }, [form.llIssueDate]);
+  }, [form.llIssueDate, llExpiryManual]);
 
   useEffect(() => {
     if (!studentSearch.trim()) { setStudentResults([]); return; }
@@ -134,6 +135,7 @@ export default function LicenseServicesSection({ branchId, branchName }) {
     setShowStudentSearch(false);
     setLlFollowUps([]);
     setFormError("");
+    setLlExpiryManual(false);
   };
 
   const pickStudent = (st) => {
@@ -151,6 +153,7 @@ export default function LicenseServicesSection({ branchId, branchName }) {
     setStudentSearch(st.name);
     setStudentResults([]);
     setShowStudentSearch(false);
+    setLlExpiryManual(false);
   };
 
   const handleSubmit = async (e) => {
@@ -218,6 +221,7 @@ export default function LicenseServicesSection({ branchId, branchName }) {
       followUpDate: rec.followUpDate || "",
       followUpNote: rec.followUpNote || "",
     });
+    setLlExpiryManual(!!rec.llExpiryDate && rec.llExpiryDate !== calcLlExpiry(rec.llIssueDate || ""));
     setEditingId(id);
     setView("form");
   };
@@ -374,11 +378,11 @@ export default function LicenseServicesSection({ branchId, branchName }) {
             </div>
             <div className="form-group">
               <label className="form-label">LL Issue Date</label>
-              <input className="form-input" type="date" value={form.llIssueDate} onChange={(e) => setForm({ ...form, llIssueDate: e.target.value })} />
+              <input className="form-input" type="date" value={form.llIssueDate} onChange={(e) => { setForm({ ...form, llIssueDate: e.target.value }); setLlExpiryManual(false); }} />
             </div>
             <div className="form-group">
               <label className="form-label">LL Expiry Date <span style={{ fontSize: 11, color: "var(--gray-500)" }}>(auto: +6 months)</span></label>
-              <input className="form-input" type="date" value={form.llExpiryDate} onChange={(e) => setForm({ ...form, llExpiryDate: e.target.value })} />
+              <input className="form-input" type="date" value={form.llExpiryDate} onChange={(e) => { setForm({ ...form, llExpiryDate: e.target.value }); setLlExpiryManual(true); }} />
             </div>
           </div>
 

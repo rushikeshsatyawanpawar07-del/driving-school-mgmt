@@ -88,6 +88,7 @@ export default function OwnerDashboard() {
   const [showAddCourse, setShowAddCourse] = useState(false);
   const [newCourseName, setNewCourseName] = useState("");
   const courseDropdownRef = useRef(null);
+  const [llValidToManual, setLlValidToManual] = useState(false);
   const courseOptions = SCHOOL.courses;
   const filteredCourses = useMemo(
     () => courseOptions.filter((c) => c.label.toLowerCase().includes(courseSearch.toLowerCase())),
@@ -334,6 +335,7 @@ export default function OwnerDashboard() {
         if (latest) await generateInvoicePDF(latest, teachers, selectedBranch?.name);
       } catch { addNotification("Invoice download failed, student was saved", "error"); }
       setForm({ name: "", phone: "", altPhone: "", email: "", permanentAddress: "", temporaryAddress: "", bloodGroup: "", dob: "", llNumber: "", llValidFrom: "", llValidTo: "", dlNumber: "", dlValidTill: "", course: "", joiningDate: "", courseCompletionDate: "", assignedTeacherId: "", batch: "", vehicleType: "", selectedVehicles: [], courseFees: 0, finalFee: 0, feesPaid: 0, pendingFees: 0, discountType: "", discountValue: 0, feeNote: "", batchTime: "", twoWheelerType: "", twoWheelerName: "", twoWheelerPrice: 0, courseType: "", totalClasses: "", duration: "", classDuration: "" });
+      setLlValidToManual(false);
       setSelectedCourse(null);
       setCourseSearch("");
       setSelectedStudent(null);
@@ -417,6 +419,8 @@ export default function OwnerDashboard() {
     });
     setSelectedCourse(course);
     setCourseSearch(course ? course.label : "");
+    const computed = (() => { if (!s.llValidFrom) return ""; const d = new Date(s.llValidFrom); d.setMonth(d.getMonth() + 6); return d.toISOString().split("T")[0]; })();
+    setLlValidToManual(!!s.llValidTo && s.llValidTo !== computed);
     setSelectedStudent(id);
     setView("addStudent");
   };
@@ -1122,6 +1126,7 @@ export default function OwnerDashboard() {
                 <div style={{ display: "flex", gap: 8 }}>
                   <button className="btn btn-primary" onClick={() => {
                     setForm({ name: "", phone: "", altPhone: "", email: "", permanentAddress: "", temporaryAddress: "", bloodGroup: "", dob: "", llNumber: "", llValidFrom: "", llValidTo: "", dlNumber: "", dlValidTill: "", course: "", joiningDate: "", courseCompletionDate: "", assignedTeacherId: "", batch: "", vehicleType: "", selectedVehicles: [], courseFees: 0, finalFee: 0, feesPaid: 0, pendingFees: 0, discountType: "", discountValue: 0, feeNote: "", batchTime: "", twoWheelerType: "", twoWheelerName: "", twoWheelerPrice: 0, courseType: "", totalClasses: "", duration: "", classDuration: "" });
+                    setLlValidToManual(false);
                     setSelectedStudent(null);
                     setView("addStudent");
                   }}>
@@ -1340,17 +1345,18 @@ export default function OwnerDashboard() {
                         <input className="form-input" type="date" value={form.llValidFrom} onChange={(e) => {
                           const v = e.target.value;
                           const next = { ...form, llValidFrom: v };
-                          if (v && !form.llValidTo) {
+                          if (v && !llValidToManual) {
                             const d = new Date(v);
                             d.setMonth(d.getMonth() + 6);
                             next.llValidTo = d.toISOString().split("T")[0];
                           }
+                          setLlValidToManual(false);
                           setForm(next);
                         }} />
                       </div>
                       <div className="form-group">
                         <label>LL Valid To</label>
-                        <input className="form-input" type="date" value={form.llValidTo} onChange={(e) => setForm({ ...form, llValidTo: e.target.value })} />
+                        <input className="form-input" type="date" value={form.llValidTo} onChange={(e) => { setForm({ ...form, llValidTo: e.target.value }); setLlValidToManual(true); }} />
                       </div>
                     </div>
                     <div className="form-row">
