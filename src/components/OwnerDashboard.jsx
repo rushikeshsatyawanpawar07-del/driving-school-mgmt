@@ -16,6 +16,8 @@ import {
   getReceptionists, addReceptionist, updateReceptionist, deleteReceptionist, toggleReceptionistStatus,
 } from "../services/receptionistService";
 import { generateInvoicePDF } from "../services/invoiceService";
+import InstallmentsEditor from "./InstallmentsEditor";
+import RefreshButton from "./RefreshButton";
 import { migrateAttendanceClientAuth } from "../services/attendanceService";
 import { addComplaint, subscribeComplaints, markComplaintRead, deleteComplaint, replyToComplaint } from "../services/complaintService";
 import { subscribeLicenseServices } from "../services/licenseService";
@@ -76,6 +78,7 @@ export default function OwnerDashboard() {
     course: "", joiningDate: "", courseCompletionDate: "",
     assignedTeacherId: "", batch: "", vehicleType: "",
     selectedVehicles: [], courseFees: 0, finalFee: 0, feesPaid: 0, pendingFees: 0,
+    payments: [],
     discountType: "", discountValue: 0, feeNote: "",
     batchTime: "",
     twoWheelerType: "", twoWheelerName: "", twoWheelerPrice: 0,
@@ -119,6 +122,7 @@ export default function OwnerDashboard() {
   }, []);
 
   const [paymentAmount, setPaymentAmount] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState("Cash");
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(null);
   const [confirm, setConfirm] = useState(null);
@@ -291,6 +295,12 @@ export default function OwnerDashboard() {
     setShowInquiryDropdown(false);
   };
 
+  const handlePaymentsChange = (payments) => {
+    const paid = (payments || []).reduce((s, p) => s + (Number(p.amount) || 0), 0);
+    const final = Number(form.finalFee) || Number(form.courseFees) || 0;
+    setForm({ ...form, payments, feesPaid: paid, pendingFees: Math.max(0, final - paid) });
+  };
+
   const handleSave = async (e) => {
     e.preventDefault();
     if (!form.name) { addNotification("Student name is required", "error"); return; }
@@ -298,11 +308,12 @@ export default function OwnerDashboard() {
     if (!form.course) { addNotification("Course selection is required", "error"); return; }
     if (!form.joiningDate) { addNotification("Joining date is required", "error"); return; }
     const effectiveFee = Number(form.finalFee) || computedFinalFee;
-    if (Number(form.feesPaid) > effectiveFee) { addNotification("Fees paid cannot exceed final course fees", "error"); return; }
+    const payments = (form.payments || []).map((p) => ({ id: p.id, amount: Number(p.amount) || 0, method: p.method || "Cash", date: p.date || "", note: p.note || "" }));
+    const fp = payments.reduce((s, p) => s + p.amount, 0);
+    if (effectiveFee > 0 && fp > effectiveFee) { addNotification("Total payments cannot exceed final course fees", "error"); return; }
     setSaving(true);
     const cf = effectiveFee;
-    const fp = Number(form.feesPaid);
-    const pf = cf - fp;
+    const pf = Math.max(0, cf - fp);
     const inquiryId = matchedInquiryId;
     const payload = {
       ...form,
@@ -312,6 +323,7 @@ export default function OwnerDashboard() {
       pendingFees: pf,
       totalFees: cf,
       remainingFees: pf,
+      payments,
       branchId: selectedBranch?.id || null,
     };
     delete payload.courseType;
@@ -334,7 +346,7 @@ export default function OwnerDashboard() {
         const latest = await getStudent(studentId);
         if (latest) await generateInvoicePDF(latest, teachers, selectedBranch?.name);
       } catch { addNotification("Invoice download failed, student was saved", "error"); }
-      setForm({ name: "", phone: "", altPhone: "", email: "", permanentAddress: "", temporaryAddress: "", bloodGroup: "", dob: "", llNumber: "", llValidFrom: "", llValidTo: "", dlNumber: "", dlValidTill: "", course: "", joiningDate: "", courseCompletionDate: "", assignedTeacherId: "", batch: "", vehicleType: "", selectedVehicles: [], courseFees: 0, finalFee: 0, feesPaid: 0, pendingFees: 0, discountType: "", discountValue: 0, feeNote: "", batchTime: "", twoWheelerType: "", twoWheelerName: "", twoWheelerPrice: 0, courseType: "", totalClasses: "", duration: "", classDuration: "" });
+      setForm({ name: "", phone: "", altPhone: "", email: "", permanentAddress: "", temporaryAddress: "", bloodGroup: "", dob: "", llNumber: "", llValidFrom: "", llValidTo: "", dlNumber: "", dlValidTill: "", course: "", joiningDate: "", courseCompletionDate: "", assignedTeacherId: "", batch: "", vehicleType: "", selectedVehicles: [], courseFees: 0, finalFee: 0, feesPaid: 0, pendingFees: 0, payments: [], discountType: "", discountValue: 0, feeNote: "", batchTime: "", twoWheelerType: "", twoWheelerName: "", twoWheelerPrice: 0, courseType: "", totalClasses: "", duration: "", classDuration: "" });
       setLlValidToManual(false);
       setSelectedCourse(null);
       setCourseSearch("");
@@ -408,6 +420,11 @@ export default function OwnerDashboard() {
       finalFee: s.finalFee || 0,
       feesPaid: s.feesPaid || 0,
       pendingFees: s.pendingFees || s.remainingFees || 0,
+      payments: Array.isArray(s.payments) && s.payments.length
+        ? s.payments.map((p) => ({ id: p.id, amount: Number(p.amount) || 0, method: p.method || "Cash", date: p.date || "", note: p.note || "" }))
+        : ((s.feesPaid || 0) > 0
+            ? [{ id: "p1", amount: Number(s.feesPaid) || 0, method: "Cash", date: s.joiningDate || new Date().toISOString().split("T")[0], note: "First payment" }]
+            : []),
       discountType: s.discountType || "",
       discountValue: s.discountValue || 0,
       feeNote: s.feeNote || "",
@@ -439,9 +456,10 @@ export default function OwnerDashboard() {
     }
     setSaving(true);
     try {
-      await recordPayment(selectedStudent.id, paymentAmount);
+      await recordPayment(selectedStudent.id, paymentAmount, paymentMethod);
       addNotification("Payment recorded");
       setPaymentAmount("");
+      setPaymentMethod("Cash");
       const updated = await getStudent(selectedStudent.id);
       setSelectedStudent(updated);
       loadStudents();
@@ -1056,7 +1074,12 @@ export default function OwnerDashboard() {
                     {followUpsDue.map((inq) => (
                       <div key={inq.id} className="followup-card">
                         <div className="followup-header">
-                          <strong>{inq.name}</strong>
+                          <strong>
+                            <span className="inquiry-badge" style={{ background: "#E0E7FF", color: "#4338CA", marginRight: 6 }}>
+                              {branches.find((b) => b.id === inq.branchId)?.name || "—"}
+                            </span>
+                            {inq.name}
+                          </strong>
                         </div>
                         <div className="followup-details">
                           <div className="followup-row">
@@ -1125,7 +1148,7 @@ export default function OwnerDashboard() {
                 <h2>All Students</h2>
                 <div style={{ display: "flex", gap: 8 }}>
                   <button className="btn btn-primary" onClick={() => {
-                    setForm({ name: "", phone: "", altPhone: "", email: "", permanentAddress: "", temporaryAddress: "", bloodGroup: "", dob: "", llNumber: "", llValidFrom: "", llValidTo: "", dlNumber: "", dlValidTill: "", course: "", joiningDate: "", courseCompletionDate: "", assignedTeacherId: "", batch: "", vehicleType: "", selectedVehicles: [], courseFees: 0, finalFee: 0, feesPaid: 0, pendingFees: 0, discountType: "", discountValue: 0, feeNote: "", batchTime: "", twoWheelerType: "", twoWheelerName: "", twoWheelerPrice: 0, courseType: "", totalClasses: "", duration: "", classDuration: "" });
+                    setForm({ name: "", phone: "", altPhone: "", email: "", permanentAddress: "", temporaryAddress: "", bloodGroup: "", dob: "", llNumber: "", llValidFrom: "", llValidTo: "", dlNumber: "", dlValidTill: "", course: "", joiningDate: "", courseCompletionDate: "", assignedTeacherId: "", batch: "", vehicleType: "", selectedVehicles: [], courseFees: 0, finalFee: 0, feesPaid: 0, pendingFees: 0, payments: [], discountType: "", discountValue: 0, feeNote: "", batchTime: "", twoWheelerType: "", twoWheelerName: "", twoWheelerPrice: 0, courseType: "", totalClasses: "", duration: "", classDuration: "" });
                     setLlValidToManual(false);
                     setSelectedStudent(null);
                     setView("addStudent");
@@ -1169,6 +1192,7 @@ export default function OwnerDashboard() {
                             <th>Email</th>
                             <th>Phone</th>
                             <th>Course</th>
+                            <th>Branch</th>
                             <th>Fees Paid</th>
                             <th>Pending Fees</th>
                             <th>Actions</th>
@@ -1182,6 +1206,7 @@ export default function OwnerDashboard() {
                               <td style={{ fontSize: 13, color: "var(--gray-500)" }}>{s.email || "—"}</td>
                               <td>{s.phone}</td>
                               <td><span className="badge badge-course">{s.course}</span></td>
+                              <td><span className="inquiry-badge" style={{ background: "#E0E7FF", color: "#4338CA" }}>{branches.find((b) => b.id === s.branchId)?.name || "—"}</span></td>
                               <td>₹{(s.feesPaid || 0).toLocaleString()}</td>
                               <td>
                                 <span className={`badge ${(s.remainingFees || 0) <= 0 ? "badge-success" : "badge-danger"}`}>
@@ -1216,6 +1241,7 @@ export default function OwnerDashboard() {
                           <div className="data-card-row"><span className="data-card-label"><Mail size={14} /></span><span className="data-card-value" style={{ fontSize: 13 }}>{s.email || "—"}</span></div>
                           <div className="data-card-row"><span className="data-card-label"><Phone size={14} /></span><span className="data-card-value">{s.phone}</span></div>
                           <div className="data-card-row"><span className="data-card-label"><BookOpen size={14} /></span><span className="data-card-value">{s.course}</span></div>
+                          <div className="data-card-row"><span className="data-card-label"><Building2 size={14} /></span><span className="data-card-value"><span className="inquiry-badge" style={{ background: "#E0E7FF", color: "#4338CA" }}>{branches.find((b) => b.id === s.branchId)?.name || "—"}</span></span></div>
                           <div className="data-card-row"><span className="data-card-label"><GraduationCap size={14} /></span><span className="data-card-value">{tr ? tr.name : "—"}</span></div>
                           <div className="data-card-row"><span className="data-card-label"><Wallet size={14} /></span><span className="data-card-value">₹{(s.feesPaid || 0).toLocaleString()}</span></div>
                           <div className="data-card-row"><span className="data-card-label"><CreditCard size={14} /></span><span className={`data-card-value ${(s.remainingFees || 0) > 0 ? "text-danger" : "text-success"}`}>₹{(s.remainingFees || 0).toLocaleString()}</span></div>
@@ -1732,19 +1758,15 @@ export default function OwnerDashboard() {
                     )}
                     <div className="form-row fees-row">
                       <div className="form-group">
-                        <label>Fees Paid (₹)</label>
-                        <input className="form-input" type="number" value={form.feesPaid} onChange={(e) => {
-                          const fp = Math.max(0, Number(e.target.value) || 0);
-                          const cf = Number(form.finalFee) || Number(form.courseFees) || 0;
-                          if (fp > cf) { addNotification("Fees paid cannot exceed final fees", "error"); return; }
-                          setForm({ ...form, feesPaid: fp, pendingFees: cf - fp });
-                        }} placeholder="0" min="0" />
-                      </div>
-                      <div className="form-group">
                         <label>Pending Fees (₹)</label>
                         <input className="form-input" type="number" value={form.pendingFees} readOnly tabIndex={-1} style={{ background: "var(--gray-100)", cursor: "not-allowed", color: Number(form.pendingFees) > 0 ? "var(--danger)" : "var(--success)" }} />
                       </div>
                     </div>
+                    <InstallmentsEditor
+                      payments={form.payments}
+                      finalFee={Number(form.finalFee) || Number(form.courseFees) || 0}
+                      onChange={handlePaymentsChange}
+                    />
                     <div className="form-row">
                       <div className="form-group" style={{ gridColumn: "1 / -1" }}>
                         <label>Fee Note</label>
@@ -1857,6 +1879,18 @@ export default function OwnerDashboard() {
               <div className="payment-section">
                 <h3>Record Payment</h3>
                 <div className="payment-row">
+                  <select
+                    value={paymentMethod}
+                    onChange={(e) => setPaymentMethod(e.target.value)}
+                    style={{
+                      flex: 1, padding: "9px 14px", border: "1px solid var(--gray-300)",
+                      borderRadius: 8, fontSize: 14, fontFamily: "var(--font)", background: "white",
+                    }}
+                  >
+                    <option value="Cash">Cash</option>
+                    <option value="UPI">UPI</option>
+                    <option value="Card">Card</option>
+                  </select>
                   <input
                     type="number"
                     placeholder="Amount (₹)"
@@ -2157,7 +2191,7 @@ export default function OwnerDashboard() {
                           <tr>
                             <th>Name</th>
                             <th>Phone</th>
-                            {searchAllBranches && <th>Branch</th>}
+                            <th>Branch</th>
                             <th>Course</th>
                             <th>Inquiry Date</th>
                             <th>Follow-up</th>
@@ -2171,11 +2205,9 @@ export default function OwnerDashboard() {
                             <tr key={inq.id} className={due ? "row-followup-due" : ""}>
                               <td className="td-name">{inq.name}</td>
                               <td>{inq.phone}</td>
-                              {searchAllBranches && (
-                                <td><span className="inquiry-badge" style={{ background: "#E0E7FF", color: "#4338CA" }}>
+                              <td><span className="inquiry-badge" style={{ background: "#E0E7FF", color: "#4338CA" }}>
                                   {branches.find((b) => b.id === inq.branchId)?.name || "—"}
                                 </span></td>
-                              )}
                               <td><span className="badge badge-course">{inq.courseInterested || "—"}</span></td>
                               <td>{inq.inquiryDate}</td>
                               <td>
@@ -2215,9 +2247,7 @@ export default function OwnerDashboard() {
                         <div key={inq.id} className="data-card" style={due ? { borderLeft: "4px solid #d97706" } : {}}>
                           <div className="data-card-row"><span className="data-card-label"><User size={14} /></span><span className="data-card-value">{inq.name}</span></div>
                           <div className="data-card-row"><span className="data-card-label"><Phone size={14} /></span><span className="data-card-value">{inq.phone}</span></div>
-                          {searchAllBranches && (
-                            <div className="data-card-row"><span className="data-card-label"><Building2 size={14} /></span><span className="data-card-value"><span className="inquiry-badge" style={{ background: "#E0E7FF", color: "#4338CA" }}>{branches.find((b) => b.id === inq.branchId)?.name || "—"}</span></span></div>
-                          )}
+                          <div className="data-card-row"><span className="data-card-label"><Building2 size={14} /></span><span className="data-card-value"><span className="inquiry-badge" style={{ background: "#E0E7FF", color: "#4338CA" }}>{branches.find((b) => b.id === inq.branchId)?.name || "—"}</span></span></div>
                           <div className="data-card-row"><span className="data-card-label"><BookOpen size={14} /></span><span className="data-card-value">{inq.courseInterested || "—"}</span></div>
                           <div className="data-card-row"><span className="data-card-label"><Calendar size={14} /></span><span className="data-card-value">{inq.inquiryDate}</span></div>
                           <div className="data-card-row">
@@ -2787,6 +2817,7 @@ export default function OwnerDashboard() {
         onConfirm={() => { const fn = confirm?.onConfirm; setConfirm(null); if (fn) fn(); }}
         onCancel={() => setConfirm(null)}
       />
+      <RefreshButton />
     </div>
   );
 }

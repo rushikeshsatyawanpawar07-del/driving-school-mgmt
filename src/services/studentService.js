@@ -204,6 +204,7 @@ export async function addStudent(data) {
     discountType: data.discountType || "",
     discountValue: Number(data.discountValue) || 0,
     feeNote: data.feeNote || "",
+    payments: Array.isArray(data.payments) ? data.payments.map((p) => ({ id: p.id, amount: Number(p.amount) || 0, method: p.method || "Cash", date: p.date || "", note: p.note || "" })) : [],
     attendanceDays: 0,
     status: "active",
     assignedTeacherId: data.assignedTeacherId || null,
@@ -343,15 +344,30 @@ export async function deleteStudent(id) {
   await deleteDoc(doc(db, STUDENTS, id));
 }
 
-export async function recordPayment(id, amount) {
+export async function recordPayment(id, amount, method = "Cash") {
   const student = await getStudent(id);
   if (!student) throw new Error("Student not found");
   const amt = Number(amount);
   if (isNaN(amt) || amt <= 0) throw new Error("Invalid payment amount");
-  const feesPaid = student.feesPaid + amt;
-  const remainingFees = student.totalFees - feesPaid;
+  const existing = Array.isArray(student.payments) ? student.payments : [];
+  const paid = existing.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+  const total = student.totalFees || 0;
+  if (paid + amt > total) throw new Error("Payment exceeds remaining balance");
+  const feesPaid = paid + amt;
+  const remainingFees = Math.max(0, total - feesPaid);
+  const payments = [
+    ...existing,
+    {
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+      amount: amt,
+      method: ["Cash", "UPI", "Card"].includes(method) ? method : "Cash",
+      date: new Date().toISOString().split("T")[0],
+      note: "",
+    },
+  ];
   const newStatus = student.status === "completed" || student.status === "expired" ? student.status : (remainingFees <= 0 ? "active" : student.status);
   await updateDoc(doc(db, STUDENTS, id), {
+    payments,
     feesPaid,
     pendingFees: remainingFees,
     remainingFees,

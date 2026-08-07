@@ -11,6 +11,7 @@ import { markAttendance, startTraining, isMonday, computeStatus, autoConfirmPend
 import { LayoutDashboard, Users, ClipboardList, Calendar, Car, Phone, User, BookOpen, Wallet, Play, AlertTriangle, X, CheckCircle } from "lucide-react";
 import { SCHOOL, TRAINING_DAYS, VALIDITY_DAYS, getCourseTotalClasses } from "../config/schoolConfig";
 import StudentTrainingCalendar from "./StudentTrainingCalendar";
+import RefreshButton from "./RefreshButton";
 
 export default function TeacherDashboard() {
   const { user } = useAuth();
@@ -567,6 +568,7 @@ export default function TeacherDashboard() {
 
         </main>
       </div>
+      <RefreshButton />
     </div>
   );
 }

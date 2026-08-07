@@ -1295,3 +1295,34 @@ textarea.form-input {
 .reminder-table .btn-sm {
   white-space: nowrap;
 }
+
+.refresh-button {
+  position: fixed;
+  right: 16px;
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 20px;
+  border: none;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  font-family: inherit;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+  z-index: 5000;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.refresh-button:hover {
+  background: var(--primary-dark, #4338ca);
+}
+
+.refresh-button:active {
+  transform: scale(0.96);
+}

@@ -225,7 +225,10 @@ export default function VehicleServicesList({ branchId, branchName }) {
                   background: "#fff", border: "1px solid #FED7AA",
                 }}>
                   <div style={{ fontSize: 14 }}>
-                    <strong>{r.name}</strong>
+                    <strong>
+                      {branchName && <span className="inquiry-badge" style={{ background: "#E0E7FF", color: "#4338CA", marginRight: 6 }}>{branchName}</span>}
+                      {r.name}
+                    </strong>
                     <span style={{ color: "var(--gray-500)", marginLeft: 8 }}>{r.phone}</span>
                     <div style={{ fontSize: 12, color: "var(--gray-500)", marginTop: 2 }}>
                       <Calendar size={12} style={{ marginRight: 4, verticalAlign: "middle" }} />

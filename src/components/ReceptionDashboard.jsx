@@ -32,6 +32,7 @@ import VehicleServicesSection from "./VehicleServicesSection";
 import CompletedStudentsSection from "./CompletedStudentsSection";
 import ConfirmModal from "./ConfirmModal";
 import AttendanceCalendar from "./AttendanceCalendar";
+import RefreshButton from "./RefreshButton";
 import { SCHOOL } from "../config/schoolConfig";
 
 export default function ReceptionDashboard() {
@@ -71,6 +72,7 @@ export default function ReceptionDashboard() {
   const [courseFilter, setCourseFilter] = useState("all");
   const [sortDir, setSortDir] = useState("asc");
   const [paymentAmount, setPaymentAmount] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState("Cash");
   const [editingStudent, setEditingStudent] = useState(null);
 
   // Assign student state
@@ -422,9 +424,10 @@ export default function ReceptionDashboard() {
     }
     setSaving(true);
     try {
-      await recordPayment(selectedStudent.id, paymentAmount);
+      await recordPayment(selectedStudent.id, paymentAmount, paymentMethod);
       addNotification("Payment recorded");
       setPaymentAmount("");
+      setPaymentMethod("Cash");
       const updated = await getStudent(selectedStudent.id);
       setSelectedStudent(updated);
       loadStudents();
@@ -587,7 +590,12 @@ export default function ReceptionDashboard() {
                     {followUpsDue.map((inq) => (
                       <div key={inq.id} className="followup-card">
                         <div className="followup-header">
-                          <strong>{inq.name}</strong>
+                          <strong>
+                            <span className="inquiry-badge" style={{ background: "#E0E7FF", color: "#4338CA", marginRight: 6 }}>
+                              {branches.find((b) => b.id === inq.branchId)?.name || "—"}
+                            </span>
+                            {inq.name}
+                          </strong>
                         </div>
                         <div className="followup-details">
                           <div className="followup-row">
@@ -671,6 +679,7 @@ export default function ReceptionDashboard() {
                               <th>Email</th>
                               <th>Phone</th>
                               <th>Course</th>
+                              <th>Branch</th>
                               <th>Fees Paid</th>
                               <th>Pending Fees</th>
                               <th>Actions</th>
@@ -684,6 +693,7 @@ export default function ReceptionDashboard() {
                                 <td style={{ fontSize: 13, color: "var(--gray-500)" }}>{s.email || "—"}</td>
                                 <td>{s.phone}</td>
                                 <td><span className="badge badge-course">{s.course}</span></td>
+                                <td><span className="inquiry-badge" style={{ background: "#E0E7FF", color: "#4338CA" }}>{branches.find((b) => b.id === s.branchId)?.name || "—"}</span></td>
                                 <td>₹{(s.feesPaid || 0).toLocaleString()}</td>
                                 <td>
                                   <span className={`badge ${(s.remainingFees || 0) <= 0 ? "badge-success" : "badge-danger"}`}>
@@ -718,6 +728,7 @@ export default function ReceptionDashboard() {
                             <div className="data-card-row"><span className="data-card-label"><Mail size={14} /></span><span className="data-card-value" style={{ fontSize: 13 }}>{s.email || "—"}</span></div>
                             <div className="data-card-row"><span className="data-card-label"><Phone size={14} /></span><span className="data-card-value">{s.phone}</span></div>
                             <div className="data-card-row"><span className="data-card-label"><BookOpen size={14} /></span><span className="data-card-value">{s.course}</span></div>
+                            <div className="data-card-row"><span className="data-card-label"><Building2 size={14} /></span><span className="data-card-value"><span className="inquiry-badge" style={{ background: "#E0E7FF", color: "#4338CA" }}>{branches.find((b) => b.id === s.branchId)?.name || "—"}</span></span></div>
                             <div className="data-card-row"><span className="data-card-label"><GraduationCap size={14} /></span><span className="data-card-value">{tr ? tr.name : "—"}</span></div>
                             <div className="data-card-row"><span className="data-card-label"><Wallet size={14} /></span><span className="data-card-value">₹{(s.feesPaid || 0).toLocaleString()}</span></div>
                             <div className="data-card-row"><span className="data-card-label"><CreditCard size={14} /></span><span className={`data-card-value ${(s.remainingFees || 0) > 0 ? "text-danger" : "text-success"}`}>₹{(s.remainingFees || 0).toLocaleString()}</span></div>
@@ -836,6 +847,18 @@ export default function ReceptionDashboard() {
               <div className="payment-section">
                 <h3>Record Payment</h3>
                 <div className="payment-row">
+                  <select
+                    value={paymentMethod}
+                    onChange={(e) => setPaymentMethod(e.target.value)}
+                    style={{
+                      flex: 1, padding: "9px 14px", border: "1px solid var(--gray-300)",
+                      borderRadius: 8, fontSize: 14, fontFamily: "var(--font)", background: "white",
+                    }}
+                  >
+                    <option value="Cash">Cash</option>
+                    <option value="UPI">UPI</option>
+                    <option value="Card">Card</option>
+                  </select>
                   <input type="number" placeholder="Amount (₹)" value={paymentAmount} onChange={(e) => setPaymentAmount(e.target.value)} min="0" />
                   <button className="btn btn-success" onClick={handlePayment} disabled={saving}>
                     {saving ? "Processing..." : "Record Payment"}
@@ -885,7 +908,7 @@ export default function ReceptionDashboard() {
                           <tr>
                             <th>Name</th>
                             <th>Phone</th>
-                            {searchAllBranches && <th>Branch</th>}
+                            <th>Branch</th>
                             <th>Course</th>
                             <th>Inquiry Date</th>
                             <th>Follow-up</th>
@@ -899,11 +922,9 @@ export default function ReceptionDashboard() {
                             <tr key={inq.id} className={due ? "row-followup-due" : ""}>
                               <td className="td-name">{inq.name}</td>
                               <td>{inq.phone}</td>
-                              {searchAllBranches && (
-                                <td><span className="inquiry-badge" style={{ background: "#E0E7FF", color: "#4338CA" }}>
+                              <td><span className="inquiry-badge" style={{ background: "#E0E7FF", color: "#4338CA" }}>
                                   {branches.find((b) => b.id === inq.branchId)?.name || "—"}
                                 </span></td>
-                              )}
                               <td><span className="badge badge-course">{inq.courseInterested || "—"}</span></td>
                               <td>{inq.inquiryDate}</td>
                               <td>
@@ -943,9 +964,7 @@ export default function ReceptionDashboard() {
                         <div key={inq.id} className="data-card" style={due ? { borderLeft: "4px solid #d97706" } : {}}>
                           <div className="data-card-row"><span className="data-card-label"><User size={14} /></span><span className="data-card-value">{inq.name}</span></div>
                           <div className="data-card-row"><span className="data-card-label"><Phone size={14} /></span><span className="data-card-value">{inq.phone}</span></div>
-                          {searchAllBranches && (
-                            <div className="data-card-row"><span className="data-card-label"><Building2 size={14} /></span><span className="data-card-value"><span className="inquiry-badge" style={{ background: "#E0E7FF", color: "#4338CA" }}>{branches.find((b) => b.id === inq.branchId)?.name || "—"}</span></span></div>
-                          )}
+                          <div className="data-card-row"><span className="data-card-label"><Building2 size={14} /></span><span className="data-card-value"><span className="inquiry-badge" style={{ background: "#E0E7FF", color: "#4338CA" }}>{branches.find((b) => b.id === inq.branchId)?.name || "—"}</span></span></div>
                           <div className="data-card-row"><span className="data-card-label"><BookOpen size={14} /></span><span className="data-card-value">{inq.courseInterested || "—"}</span></div>
                           <div className="data-card-row"><span className="data-card-label"><Calendar size={14} /></span><span className="data-card-value">{inq.inquiryDate}</span></div>
                           <div className="data-card-row">
@@ -1487,6 +1506,7 @@ export default function ReceptionDashboard() {
         onConfirm={() => { const fn = confirm?.onConfirm; setConfirm(null); if (fn) fn(); }}
         onCancel={() => setConfirm(null)}
       />
+      <RefreshButton />
     </div>
   );
 }

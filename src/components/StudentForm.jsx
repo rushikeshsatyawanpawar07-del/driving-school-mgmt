@@ -4,6 +4,7 @@ import {
 } from "lucide-react";
 import { SCHOOL } from "../config/schoolConfig";
 import { searchInquiriesByName } from "../services/inquiryService";
+import InstallmentsEditor from "./InstallmentsEditor";
 
 const MORNING_SLOTS = [
   "06:00 AM – 06:30 AM","06:30 AM – 07:00 AM","07:00 AM – 07:30 AM",
@@ -34,6 +35,7 @@ export default function StudentForm({ initialData, branchId, branches, teachers,
     course: "", joiningDate: "", courseCompletionDate: "",
     assignedTeacherId: "", batch: "", vehicleType: "",
     selectedVehicles: [], courseFees: 0, finalFee: 0, feesPaid: 0, pendingFees: 0,
+    payments: [],
     discountType: "", discountValue: 0, feeNote: "",
     batchTime: "",
     twoWheelerType: "", twoWheelerName: "", twoWheelerPrice: 0,
@@ -90,6 +92,11 @@ export default function StudentForm({ initialData, branchId, branches, teachers,
         finalFee: initialData.finalFee || 0,
         feesPaid: initialData.feesPaid || 0,
         pendingFees: initialData.pendingFees || initialData.remainingFees || 0,
+        payments: Array.isArray(initialData.payments) && initialData.payments.length
+          ? initialData.payments.map((p) => ({ id: p.id, amount: Number(p.amount) || 0, method: p.method || "Cash", date: p.date || "", note: p.note || "" }))
+          : ((initialData.feesPaid || 0) > 0
+              ? [{ id: "p1", amount: Number(initialData.feesPaid) || 0, method: "Cash", date: initialData.joiningDate || new Date().toISOString().split("T")[0], note: "First payment" }]
+              : []),
         discountType: initialData.discountType || "",
         discountValue: initialData.discountValue || 0,
         feeNote: initialData.feeNote || "",
@@ -171,19 +178,30 @@ export default function StudentForm({ initialData, branchId, branches, teachers,
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    const payments = (form.payments || []).map((p) => ({ id: p.id, amount: Number(p.amount) || 0, method: p.method || "Cash", date: p.date || "", note: p.note || "" }));
+    const paid = payments.reduce((s, p) => s + p.amount, 0);
+    const final = Number(form.finalFee) || Number(form.courseFees) || 0;
+    if (final > 0 && paid > final) { alert("Total payments cannot exceed the final course fees"); return; }
     const payload = {
       ...form,
       courseFees: Number(form.courseFees) || 0,
-      finalFee: Number(form.finalFee) || Number(form.courseFees) || 0,
-      feesPaid: Number(form.feesPaid) || 0,
-      pendingFees: (Number(form.finalFee) || Number(form.courseFees) || 0) - (Number(form.feesPaid) || 0),
-      totalFees: Number(form.finalFee) || Number(form.courseFees) || 0,
-      remainingFees: (Number(form.finalFee) || Number(form.courseFees) || 0) - (Number(form.feesPaid) || 0),
+      finalFee: final,
+      feesPaid: paid,
+      pendingFees: Math.max(0, final - paid),
+      totalFees: final,
+      remainingFees: Math.max(0, final - paid),
+      payments,
       branchId: branchId || null,
       matchedInquiryId,
     };
     delete payload.courseType;
     onSave(payload);
+  };
+
+  const handlePaymentsChange = (payments) => {
+    const paid = (payments || []).reduce((s, p) => s + (Number(p.amount) || 0), 0);
+    const final = Number(form.finalFee) || Number(form.courseFees) || 0;
+    setForm({ ...form, payments, feesPaid: paid, pendingFees: Math.max(0, final - paid) });
   };
 
   const handleClearInquiryMatch = () => {
@@ -690,18 +708,15 @@ export default function StudentForm({ initialData, branchId, branches, teachers,
             )}
             <div className="form-row fees-row">
               <div className="form-group">
-                <label>Fees Paid (₹)</label>
-                <input className="form-input" type="number" value={form.feesPaid} onChange={(e) => {
-                  const fp = Math.max(0, Number(e.target.value) || 0);
-                  const cf = Number(form.finalFee) || Number(form.courseFees) || 0;
-                  setForm({ ...form, feesPaid: fp, pendingFees: cf - fp });
-                }} placeholder="0" min="0" />
-              </div>
-              <div className="form-group">
                 <label>Pending Fees (₹)</label>
                 <input className="form-input" type="number" value={form.pendingFees} readOnly tabIndex={-1} style={{ background: "var(--gray-100)", cursor: "not-allowed", color: Number(form.pendingFees) > 0 ? "var(--danger)" : "var(--success)" }} />
               </div>
             </div>
+            <InstallmentsEditor
+              payments={form.payments}
+              finalFee={Number(form.finalFee) || Number(form.courseFees) || 0}
+              onChange={handlePaymentsChange}
+            />
             <div className="form-row">
               <div className="form-group" style={{ gridColumn: "1 / -1" }}>
                 <label>Fee Note</label>

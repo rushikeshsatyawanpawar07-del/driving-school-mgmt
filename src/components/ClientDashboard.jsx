@@ -10,6 +10,7 @@ import { getSchedulesForStudent } from "../services/scheduleService";
 import { Car, LayoutDashboard, Calendar, ClipboardList, Wallet, BadgeAlert, CreditCard, GraduationCap, Phone, MessageCircle, Clock, CalendarCheck, CheckCircle } from "lucide-react";
 import { SCHOOL, TRAINING_DAYS, VALIDITY_DAYS, getCourseTotalClasses } from "../config/schoolConfig";
 import { getPendingConfirmations, confirmAttendance, autoConfirmPending, computeStatus, syncProgress } from "../services/attendanceService";
+import RefreshButton from "./RefreshButton";
 
 export default function ClientDashboard() {
   const { user } = useAuth();
@@ -662,6 +663,7 @@ export default function ClientDashboard() {
           )}
         </main>
       </div>
+      <RefreshButton />
     </div>
   );
 }

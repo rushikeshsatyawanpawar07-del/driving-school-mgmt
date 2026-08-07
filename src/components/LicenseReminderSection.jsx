@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { BadgeAlert, MessageCircle, XCircle, User, Calendar } from "lucide-react";
 import { getPendingReminders, updateReminderStatus, generateAllStudentReminders } from "../services/licenseReminderService";
+import { useBranch } from "../context/BranchContext";
 
 const TYPE_LABELS = {
   ll_apply_permanent: { label: "Apply Permanent License", color: "#3498db" },
@@ -15,6 +16,7 @@ export default function LicenseReminderSection({ branchId }) {
   const [loading, setLoading] = useState(true);
   const [migrating, setMigrating] = useState(false);
   const migratedRunRef = useRef(false);
+  const { branches } = useBranch();
 
   const loadReminders = async () => {
     setLoading(true);
@@ -110,6 +112,9 @@ export default function LicenseReminderSection({ branchId }) {
                   <tr key={r.id} style={{ borderBottom: "1px solid var(--gray-100)" }}>
                     <td style={{ padding: "10px 12px", fontWeight: 500 }}>
                       <User size={14} style={{ marginRight: 6, color: "var(--gray-400)" }} />
+                      <span className="inquiry-badge" style={{ background: "#E0E7FF", color: "#4338CA", marginRight: 6 }}>
+                        {branches.find((b) => b.id === r.branchId)?.name || "—"}
+                      </span>
                       {r.studentName}
                     </td>
                     <td style={{ padding: "10px 12px" }}>

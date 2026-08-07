@@ -240,9 +240,56 @@ export async function generateInvoicePDF(student, _teachers, branchName) {
 
   docPdf.addPage();
 
+  let p2y = 20;
+  const payments = Array.isArray(student.payments) && student.payments.length
+    ? student.payments
+    : ((student.feesPaid || 0) > 0
+        ? [{ id: "p1", amount: Number(student.feesPaid) || 0, method: "Cash", date: student.joiningDate || "", note: "First payment" }]
+        : []);
+
+  if (payments.length) {
+    docPdf.setFont("helvetica", "bold");
+    docPdf.setFontSize(13);
+    docPdf.text("Installment / Payment Details", pw / 2, p2y, { align: "center" });
+    p2y += 9;
+
+    const colNo = m;
+    const colDate = m + 12;
+    const colAmt = m + 48;
+    const colMethod = m + 78;
+    const colBal = pw - m - 28;
+
+    docPdf.setFont("helvetica", "bold");
+    docPdf.setFontSize(9);
+    docPdf.text("No.", colNo, p2y);
+    docPdf.text("Date", colDate, p2y);
+    docPdf.text("Amount", colAmt, p2y);
+    docPdf.text("Payment Method", colMethod, p2y);
+    docPdf.text("Paid To Date", colBal, p2y);
+    p2y += 2;
+    docPdf.setLineWidth(0.3);
+    docPdf.line(m, p2y, pw - m, p2y);
+    p2y += 5;
+
+    let running = 0;
+    payments.forEach((p, i) => {
+      running += Number(p.amount) || 0;
+      docPdf.setFont("helvetica", "normal");
+      docPdf.text(String(i + 1), colNo, p2y);
+      docPdf.text(p.date ? fmtDate(p.date) : "—", colDate, p2y);
+      docPdf.text(fmtMoney(p.amount), colAmt, p2y);
+      docPdf.text(p.method || "Cash", colMethod, p2y);
+      docPdf.text(fmtMoney(running), colBal, p2y);
+      p2y += 6;
+    });
+    docPdf.setLineWidth(0.3);
+    docPdf.line(m, p2y, pw - m, p2y);
+    p2y += 10;
+  }
+
   docPdf.setFont("helvetica", "bold");
   docPdf.setFontSize(16);
-  docPdf.text("Terms and Conditions", pw / 2, 25, { align: "center" });
+  docPdf.text("Terms and Conditions", pw / 2, p2y, { align: "center" });
 
   docPdf.setFont("helvetica", "normal");
   docPdf.setFontSize(10);
@@ -284,7 +331,7 @@ export async function generateInvoicePDF(student, _teachers, branchName) {
     "  Time : After arriving at 7 am, leave time till 5 pm.",
   ];
 
-  let ry = 38;
+  let ry = p2y + 13;
   docPdf.setFont("helvetica", "normal");
   docPdf.setFontSize(10);
 
