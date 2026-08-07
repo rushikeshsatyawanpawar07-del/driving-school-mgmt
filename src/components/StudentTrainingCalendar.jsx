@@ -2,25 +2,16 @@ import { useState, useEffect } from "react";
 import { collection, query, where, onSnapshot } from "firebase/firestore";
 import { db } from "../firebase";
 import { markAttendance, isMonday } from "../services/attendanceService";
-import { getCourseTotalClasses, VALIDITY_DAYS } from "../config/schoolConfig";
-import { X } from "lucide-react";
+import { getCourseTotalClasses } from "../config/schoolConfig";
+import { X, ChevronLeft, ChevronRight } from "lucide-react";
 
 const KM_OPTIONS = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50];
+const MONTH_NAMES = ["January","February","March","April","May","June","July","August","September","October","November","December"];
 
-function buildWindow(start, endOverride) {
-  const end = endOverride || (() => {
-    const d = new Date(start + "T00:00:00");
-    d.setDate(d.getDate() + VALIDITY_DAYS);
-    return d.toISOString().split("T")[0];
-  })();
-  const dates = [];
-  const cursor = new Date(start + "T00:00:00");
-  const last = new Date(end + "T00:00:00");
-  while (cursor <= last) {
-    dates.push(cursor.toISOString().split("T")[0]);
-    cursor.setDate(cursor.getDate() + 1);
-  }
-  return { end, dates };
+function shiftMonth(ym, delta) {
+  const [y, m] = ym.split("-").map(Number);
+  const d = new Date(y, m - 1 + delta, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 
 export default function StudentTrainingCalendar({ student, branchId, onClose }) {
@@ -30,6 +21,8 @@ export default function StudentTrainingCalendar({ student, branchId, onClose }) 
   const [kmNote, setKmNote] = useState("");
   const [markingId, setMarkingId] = useState(null);
   const [error, setError] = useState("");
+  const todayStr = new Date().toISOString().split("T")[0];
+  const [viewMonth, setViewMonth] = useState(() => (student.trainingStartDate || todayStr).slice(0, 7));
 
   useEffect(() => {
     const q = query(collection(db, "attendance"), where("studentId", "==", student.id));
@@ -42,9 +35,6 @@ export default function StudentTrainingCalendar({ student, branchId, onClose }) 
   }, [student.id]);
 
   const totalClasses = getCourseTotalClasses(student.course, student.totalClasses);
-  const { end, dates } = buildWindow(student.trainingStartDate, student.maximumValidDate);
-  const todayStr = new Date().toISOString().split("T")[0];
-  const leading = new Date(student.trainingStartDate + "T00:00:00").getDay();
   const recordFor = (dateStr) => records.find((r) => r.date === dateStr);
 
   const handleMark = async (present) => {
@@ -63,9 +53,15 @@ export default function StudentTrainingCalendar({ student, branchId, onClose }) 
     }
   };
 
+  const [y, m] = viewMonth.split("-").map(Number);
+  const daysInMonth = new Date(y, m, 0).getDate();
+  const leading = new Date(y, m - 1, 1).getDay();
+  const monthLabel = `${MONTH_NAMES[m - 1]} ${y}`;
+
   const cells = [];
   for (let i = 0; i < leading; i++) cells.push(<div key={`empty-${i}`} />);
-  dates.forEach((dateStr) => {
+  for (let day = 1; day <= daysInMonth; day++) {
+    const dateStr = `${viewMonth}-${String(day).padStart(2, "0")}`;
     const isMon = isMonday(dateStr);
     const record = recordFor(dateStr);
     const isToday = dateStr === todayStr;
@@ -92,7 +88,7 @@ export default function StudentTrainingCalendar({ student, branchId, onClose }) 
         }}
         title={isMon ? "Holiday (Monday)" : record ? (record.present ? "Present" : "Absent") : "Click to mark"}
       >
-        {Number(dateStr.slice(8))}
+        {day}
         {record && (record.status === "pending" ? (
           <span style={{ position: "absolute", top: 1, right: 1, fontSize: 9, background: "rgba(255,255,255,0.9)", borderRadius: 4, padding: "0 2px", color: "#B45309" }}>⏳</span>
         ) : record.km > 5 ? (
@@ -103,26 +99,31 @@ export default function StudentTrainingCalendar({ student, branchId, onClose }) 
         )}
       </div>
     );
-  });
+  }
 
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 560, maxHeight: "90vh", overflowY: "auto" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-          <h3 style={{ margin: 0 }}>{student.name} — 40 Day Calendar</h3>
+          <h3 style={{ margin: 0 }}>{student.name} — Attendance Calendar</h3>
           <button className="btn btn-sm" onClick={onClose}><X size={16} /></button>
         </div>
+
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 10 }}>
+          <button className="btn btn-sm" title="Previous month" onClick={() => setViewMonth((p) => shiftMonth(p, -1))}>
+            <ChevronLeft size={18} />
+          </button>
+          <div style={{ fontSize: 14, fontWeight: 700 }}>{monthLabel}</div>
+          <button className="btn btn-sm" title="Next month" onClick={() => setViewMonth((p) => shiftMonth(p, 1))}>
+            <ChevronRight size={18} />
+          </button>
+        </div>
+
         <div style={{ fontSize: 13, color: "var(--gray-600)", marginBottom: 12 }}>
-          Window: <strong>{student.trainingStartDate}</strong> → <strong>{student.maximumValidDate || end}</strong> ({VALIDITY_DAYS} days) &nbsp;|&nbsp;
+          Training started: <strong>{student.trainingStartDate || "—"}</strong> &nbsp;|&nbsp;
           Progress: <strong>{student.trainingProgress || 0}/{totalClasses}</strong> &nbsp;|&nbsp;
           <span className={`badge ${student.trainingStatus === "active" ? "badge-success" : "badge-warning"}`}>{student.trainingStatus || "—"}</span>
         </div>
-
-        {!student.maximumValidDate && (
-          <div style={{ marginBottom: 10, padding: 8, background: "#FEF3CD", borderRadius: 6, border: "1px solid #FFC107", fontSize: 12, color: "#856404" }}>
-            Valid until {end} ({VALIDITY_DAYS} days from start).
-          </div>
-        )}
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 4 }}>
           {["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map((n) => (
@@ -177,7 +178,7 @@ export default function StudentTrainingCalendar({ student, branchId, onClose }) 
           </div>
         ) : (
           <div style={{ marginTop: 12, fontSize: 12, color: "var(--gray-500)" }}>
-            Tap any empty day in the window to mark Present / Absent.
+            Tap any empty day to mark Present / Absent.
           </div>
         )}
       </div>

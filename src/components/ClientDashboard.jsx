@@ -7,10 +7,23 @@ import { useAuth } from "../context/AuthContext";
 import { getStudentByAuthUid } from "../services/studentService";
 import { addComplaint, subscribeClientComplaints, markReplyRead } from "../services/complaintService";
 import { getSchedulesForStudent } from "../services/scheduleService";
-import { Car, LayoutDashboard, Calendar, ClipboardList, Wallet, BadgeAlert, CreditCard, GraduationCap, Phone, MessageCircle, Clock, CalendarCheck, CheckCircle } from "lucide-react";
-import { SCHOOL, TRAINING_DAYS, VALIDITY_DAYS, getCourseTotalClasses } from "../config/schoolConfig";
+import { Car, LayoutDashboard, Calendar, ClipboardList, Wallet, BadgeAlert, CreditCard, GraduationCap, Phone, MessageCircle, Clock, CalendarCheck, CheckCircle, ChevronLeft, ChevronRight } from "lucide-react";
+import { SCHOOL, TRAINING_DAYS, getCourseTotalClasses } from "../config/schoolConfig";
 import { getPendingConfirmations, confirmAttendance, autoConfirmPending, computeStatus, syncProgress } from "../services/attendanceService";
 import RefreshButton from "./RefreshButton";
+
+const MONTH_NAMES = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+
+function shiftMonth(ym, delta) {
+  const [y, m] = ym.split("-").map(Number);
+  const d = new Date(y, m - 1 + delta, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function monthLabel(ym) {
+  const [y, m] = ym.split("-").map(Number);
+  return `${MONTH_NAMES[m - 1]} ${y}`;
+}
 
 export default function ClientDashboard() {
   const { user } = useAuth();
@@ -29,6 +42,7 @@ export default function ClientDashboard() {
   const [notePopup, setNotePopup] = useState(null);
   const [clientComplaints, setClientComplaints] = useState([]);
   const [unreadReplies, setUnreadReplies] = useState(0);
+  const [calMonth, setCalMonth] = useState(() => new Date().toISOString().split("T")[0].slice(0, 7));
 
   useEffect(() => {
     const load = async () => {
@@ -81,6 +95,10 @@ export default function ClientDashboard() {
     });
     return unsub;
   }, [student?.id, user?.uid]);
+
+  useEffect(() => {
+    if (student?.trainingStartDate) setCalMonth(student.trainingStartDate.slice(0, 7));
+  }, [student?.trainingStartDate]);
 
   // Mark replies as read when viewing complaints tab
   useEffect(() => {
@@ -495,9 +513,15 @@ export default function ClientDashboard() {
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12, flexWrap: "wrap", gap: 8 }}>
                   <h3 style={{ margin: 0 }}>Training Calendar</h3>
                   {student.trainingStartDate && (
-                    <span style={{ fontSize: 13, color: "var(--gray-600)" }}>
-                      {student.trainingStartDate} → {student.maximumValidDate || (() => { const d = new Date(student.trainingStartDate + "T00:00:00"); d.setDate(d.getDate() + VALIDITY_DAYS); return d.toISOString().split("T")[0]; })()} ({VALIDITY_DAYS} days)
-                    </span>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <button className="btn btn-sm" title="Previous month" onClick={() => setCalMonth((p) => shiftMonth(p, -1))}>
+                        <ChevronLeft size={18} />
+                      </button>
+                      <span style={{ fontSize: 14, fontWeight: 700 }}>{monthLabel(calMonth)}</span>
+                      <button className="btn btn-sm" title="Next month" onClick={() => setCalMonth((p) => shiftMonth(p, 1))}>
+                        <ChevronRight size={18} />
+                      </button>
+                    </div>
                   )}
                 </div>
                 {!student.trainingStartDate ? (
@@ -507,21 +531,15 @@ export default function ClientDashboard() {
                 ) : (
                   (() => {
                     const todayStr = new Date().toISOString().split("T")[0];
-                    const start = student.trainingStartDate;
-                    const end = student.maximumValidDate || (() => { const d = new Date(start + "T00:00:00"); d.setDate(d.getDate() + VALIDITY_DAYS); return d.toISOString().split("T")[0]; })();
-                    const dates = [];
-                    let cursor = new Date(start + "T00:00:00");
-                    const last = new Date(end + "T00:00:00");
-                    while (cursor <= last) {
-                      dates.push(cursor.toISOString().split("T")[0]);
-                      cursor.setDate(cursor.getDate() + 1);
-                    }
-                    const leading = new Date(start + "T00:00:00").getDay();
+                    const [y, m] = calMonth.split("-").map(Number);
+                    const daysInMonth = new Date(y, m, 0).getDate();
+                    const leading = new Date(y, m - 1, 1).getDay();
                     const cells = [];
                     for (let i = 0; i < leading; i++) cells.push(<div key={`empty-${i}`} />);
-                    dates.forEach((dateStr) => {
-                      const day = new Date(dateStr + "T00:00:00").getDay();
-                      const isMonday = day === 1;
+                    for (let day = 1; day <= daysInMonth; day++) {
+                      const dateStr = `${calMonth}-${String(day).padStart(2, "0")}`;
+                      const dayNum = new Date(dateStr + "T00:00:00").getDay();
+                      const isMonday = dayNum === 1;
                       const record = attendanceRecords.find((r) => r.date === dateStr);
                       const isToday = dateStr === todayStr;
                       const isFuture = dateStr > todayStr;
@@ -543,7 +561,7 @@ export default function ClientDashboard() {
                         title={isMonday ? "Holiday (Monday)" : record ? (record.present ? "Present" : "Absent") : ""}
                         onClick={() => { if (record?.kmNote) setNotePopup({ date: dateStr, note: record.kmNote, km: record.km }); }}
                         >
-                          {Number(dateStr.slice(8))}
+                          {day}
                           {record?.km > 5 && (
                             <span style={{
                               position: "absolute", top: 1, right: 1,
@@ -567,7 +585,7 @@ export default function ClientDashboard() {
                           )}
                         </div>
                       );
-                    });
+                    }
                     return (
                       <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 4 }}>
                         {["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map((n) => (
@@ -587,7 +605,6 @@ export default function ClientDashboard() {
                 {student.trainingStartDate && (
                   <div style={{ marginTop: 12, padding: 12, background: "#F9FAFB", borderRadius: 8, fontSize: 13, lineHeight: 1.6 }}>
                     <strong>Training started:</strong> {student.trainingStartDate} &nbsp;|&nbsp;
-                    <strong>Valid until:</strong> {student.maximumValidDate || "—"} &nbsp;|&nbsp;
                     <strong>Progress:</strong> {student.trainingProgress || 0}/{totalClasses} &nbsp;|&nbsp;
                     <strong>Status:</strong>{" "}
                     <span className={`badge ${

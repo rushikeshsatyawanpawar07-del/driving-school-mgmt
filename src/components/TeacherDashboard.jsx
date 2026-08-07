@@ -26,6 +26,7 @@ export default function TeacherDashboard() {
   const [attendanceMap, setAttendanceMap] = useState({});
   const [markingId, setMarkingId] = useState(null);
   const [search, setSearch] = useState("");
+  const [attSearch, setAttSearch] = useState("");
   const [teacherData, setTeacherData] = useState(null);
   const [startTrainingStudent, setStartTrainingStudent] = useState(null);
   const [trainingStartDate, setTrainingStartDate] = useState(new Date().toISOString().split("T")[0]);
@@ -70,6 +71,11 @@ export default function TeacherDashboard() {
   const filtered = students.filter((s) =>
     s.name?.toLowerCase().includes(search.toLowerCase()) ||
     s.phone?.includes(search)
+  );
+
+  const filteredAttendance = students.filter((s) =>
+    s.name?.toLowerCase().includes(attSearch.toLowerCase()) ||
+    s.phone?.includes(attSearch)
   );
 
   useEffect(() => {
@@ -339,6 +345,18 @@ export default function TeacherDashboard() {
               ) : students.length === 0 ? (
                 <div className="empty-state">No students to mark attendance for.</div>
               ) : (
+                <>
+                  <div className="search-bar">
+                    <input
+                      type="text"
+                      placeholder="Search by name or phone..."
+                      value={attSearch}
+                      onChange={(e) => setAttSearch(e.target.value)}
+                    />
+                  </div>
+                  {filteredAttendance.length === 0 ? (
+                    <div className="empty-state">No students found.</div>
+                  ) : (
                 <div className="table-wrapper">
                   <table className="data-table">
                     <thead>
@@ -353,7 +371,7 @@ export default function TeacherDashboard() {
                       </tr>
                     </thead>
                     <tbody>
-                      {students.map((s) => {
+                      {filteredAttendance.map((s) => {
                         const tStatus = s.trainingStatus || computeStatus(s);
                         const tProgress = Number(s.trainingProgress) || 0;
                         const withinWindow = !!s.trainingStartDate && todayStr >= s.trainingStartDate && todayStr <= maxValidFor(s);
@@ -459,6 +477,8 @@ export default function TeacherDashboard() {
                     </tbody>
                   </table>
                 </div>
+                  )}
+                </>
               )}
             </div>
           )}
