@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { collection, query, where, onSnapshot } from "firebase/firestore";
 import { db } from "../firebase";
-import { markAttendance, isMonday } from "../services/attendanceService";
+import { markAttendance, deleteAttendance, isMonday } from "../services/attendanceService";
 import { getCourseTotalClasses } from "../config/schoolConfig";
 import { X, ChevronLeft, ChevronRight } from "lucide-react";
 
@@ -21,6 +21,7 @@ export default function StudentTrainingCalendar({ student, branchId, onClose }) 
   const [kmNote, setKmNote] = useState("");
   const [markingId, setMarkingId] = useState(null);
   const [error, setError] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const todayStr = new Date().toISOString().split("T")[0];
   const [viewMonth, setViewMonth] = useState(() => (student.trainingStartDate || todayStr).slice(0, 7));
 
@@ -36,6 +37,7 @@ export default function StudentTrainingCalendar({ student, branchId, onClose }) 
 
   const totalClasses = getCourseTotalClasses(student.course, student.totalClasses);
   const recordFor = (dateStr) => records.find((r) => r.date === dateStr);
+  const selectedRecord = selectedDate ? recordFor(selectedDate) : null;
 
   const handleMark = async (present) => {
     if (!selectedDate) return;
@@ -48,6 +50,23 @@ export default function StudentTrainingCalendar({ student, branchId, onClose }) 
       setKmNote("");
     } catch (err) {
       setError(err.message || "Failed to mark attendance");
+    } finally {
+      setMarkingId(null);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!selectedRecord) return;
+    setError("");
+    setMarkingId(selectedDate);
+    try {
+      await deleteAttendance(selectedRecord.id);
+      setSelectedDate(null);
+      setConfirmDelete(false);
+      setKm(5);
+      setKmNote("");
+    } catch (err) {
+      setError(err.message || "Failed to delete attendance");
     } finally {
       setMarkingId(null);
     }
@@ -66,7 +85,7 @@ export default function StudentTrainingCalendar({ student, branchId, onClose }) 
     const record = recordFor(dateStr);
     const isToday = dateStr === todayStr;
     const isSelected = dateStr === selectedDate;
-    const clickable = !isMon && !record;
+    const clickable = !isMon;
     let bg = "#fff";
     let color = "#1F2937";
     let border = "1px solid #E5E7EB";
@@ -78,7 +97,7 @@ export default function StudentTrainingCalendar({ student, branchId, onClose }) 
     cells.push(
       <div
         key={dateStr}
-        onClick={() => { if (clickable) { setSelectedDate(dateStr); setKm(5); setKmNote(""); setError(""); } }}
+        onClick={() => { if (clickable) { setSelectedDate(dateStr); setConfirmDelete(false); setError(""); if (!record) { setKm(5); setKmNote(""); } } }}
         style={{
           aspectRatio: "1", display: "flex", alignItems: "center", justifyContent: "center",
           borderRadius: 8, fontSize: 13, fontWeight: isToday || isSelected ? 700 : 400,
@@ -86,7 +105,7 @@ export default function StudentTrainingCalendar({ student, branchId, onClose }) 
           cursor: clickable ? "pointer" : "default",
           transition: "all 0.15s", position: "relative",
         }}
-        title={isMon ? "Holiday (Monday)" : record ? (record.present ? "Present" : "Absent") : "Click to mark"}
+        title={isMon ? "Holiday (Monday)" : record ? (record.present ? "Present — click to delete" : "Absent — click to delete") : "Click to mark"}
       >
         {day}
         {record && (record.status === "pending" ? (
@@ -139,7 +158,46 @@ export default function StudentTrainingCalendar({ student, branchId, onClose }) 
           <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12 }}><div style={{ width: 14, height: 14, borderRadius: 4, border: "2px solid #7C3AED", background: "#fff" }} /> Selected</div>
         </div>
 
-        {selectedDate ? (
+        {selectedDate && selectedRecord ? (
+          <div style={{ marginTop: 14, padding: 12, background: "#F9FAFB", borderRadius: 8, border: "1px solid #E5E7EB" }}>
+            <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>
+              Attendance for <span style={{ color: "#7C3AED" }}>{selectedDate}</span>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
+              <span className={`badge ${selectedRecord.present ? "badge-success" : "badge-danger"}`}>
+                {selectedRecord.present ? "Present" : "Absent"}
+              </span>
+              <span className="badge badge-course">
+                {selectedRecord.status === "pending" ? "⏳ Pending confirmation" : "✅ Confirmed"}
+              </span>
+              {selectedRecord.km > 5 && <span className="badge badge-success">{selectedRecord.km}km</span>}
+              {selectedRecord.kmNote && <span style={{ fontSize: 12, color: "var(--gray-600)" }}>💬 {selectedRecord.kmNote}</span>}
+            </div>
+            {error && <div className="error-message" style={{ marginBottom: 8 }}>{error}</div>}
+            {!confirmDelete ? (
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                <button className="btn btn-sm btn-danger" onClick={() => setConfirmDelete(true)}>
+                  Delete
+                </button>
+                <button className="btn btn-sm btn-secondary" onClick={() => setSelectedDate(null)}>Cancel</button>
+              </div>
+            ) : (
+              <>
+                <div style={{ fontSize: 13, marginBottom: 10 }}>
+                  Are you sure you want to delete <strong>{selectedDate}</strong>'s {selectedRecord.present ? "Present" : "Absent"} attendance?
+                  <br />
+                  <span style={{ color: "var(--gray-500)" }}>This will also remove it from the client's calendar.</span>
+                </div>
+                <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                  <button className="btn btn-sm btn-danger" disabled={markingId === selectedDate} onClick={handleDelete}>
+                    {markingId === selectedDate ? "Deleting..." : "Yes, Delete"}
+                  </button>
+                  <button className="btn btn-sm btn-secondary" onClick={() => setConfirmDelete(false)}>No, keep it</button>
+                </div>
+              </>
+            )}
+          </div>
+        ) : selectedDate ? (
           <div style={{ marginTop: 14, padding: 12, background: "#F9FAFB", borderRadius: 8, border: "1px solid #E5E7EB" }}>
             <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>
               Marking attendance for <span style={{ color: "#7C3AED" }}>{selectedDate}</span>{isMonday(selectedDate) && <span style={{ color: "#B45309" }}> (Monday — holiday, cannot mark)</span>}
@@ -178,7 +236,7 @@ export default function StudentTrainingCalendar({ student, branchId, onClose }) 
           </div>
         ) : (
           <div style={{ marginTop: 12, fontSize: 12, color: "var(--gray-500)" }}>
-            Tap any empty day to mark Present / Absent.
+            Tap an empty day to mark Present / Absent, or a marked day to delete it.
           </div>
         )}
       </div>

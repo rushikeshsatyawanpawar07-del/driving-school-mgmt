@@ -108,7 +108,7 @@ service cloud.firestore {
       allow read: if isOwner() || isTeacher() || isReceptionistOrAuth() || (isClient() && resource.data.clientAuthUid == request.auth.uid);
       allow create: if isOwner() || isTeacher();
       allow update: if isOwner() || isTeacher() || (isClient() && resource.data.clientAuthUid == request.auth.uid);
-      allow delete: if isOwner();
+      allow delete: if isOwner() || (isTeacher() && resource.data.studentId != null && exists(/databases/$(database)/documents/students/$(resource.data.studentId)) && get(/databases/$(database)/documents/students/$(resource.data.studentId)).data.assignedTeacherId == request.auth.uid);
     }
 
     // ── vehicles ──

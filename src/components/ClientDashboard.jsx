@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { signOut } from "firebase/auth";
 import { useNavigate } from "react-router-dom";
-import { collection, query, where, getDocs } from "firebase/firestore";
+import { collection, query, where, onSnapshot } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import { useAuth } from "../context/AuthContext";
 import { getStudentByAuthUid } from "../services/studentService";
@@ -67,23 +67,26 @@ export default function ClientDashboard() {
         }
         if (user?.uid) {
           await autoConfirmPending().catch(() => {});
-          const pendSnap = await getDocs(query(
-            collection(db, "attendance"),
-            where("clientAuthUid", "==", user.uid),
-            where("status", "==", "pending")
-          ));
-          setPendingConfirmations(pendSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
-          const snap = await getDocs(query(
-            collection(db, "attendance"),
-            where("clientAuthUid", "==", user.uid)
-          ));
-          setAttendanceRecords(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
         }
       } catch (e) { console.error("Failed to load data", e); }
       setLoading(false);
     };
     load();
   }, [user]);
+
+  // Subscribe to client's attendance live (reflects teacher mark/delete instantly)
+  useEffect(() => {
+    if (!user?.uid) return;
+    const qAll = query(collection(db, "attendance"), where("clientAuthUid", "==", user.uid));
+    const qPend = query(collection(db, "attendance"), where("clientAuthUid", "==", user.uid), where("status", "==", "pending"));
+    const unsubAll = onSnapshot(qAll, (snap) => {
+      setAttendanceRecords(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+    }, (err) => console.error("Attendance listen failed:", err?.message || err));
+    const unsubPend = onSnapshot(qPend, (snap) => {
+      setPendingConfirmations(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+    }, (err) => console.error("Pending listen failed:", err?.message || err));
+    return () => { unsubAll(); unsubPend(); };
+  }, [user?.uid]);
 
   // Subscribe to client's complaints
   useEffect(() => {

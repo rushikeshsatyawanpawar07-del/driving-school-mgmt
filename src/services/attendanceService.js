@@ -2,7 +2,7 @@ import { TRAINING_DAYS, VALIDITY_DAYS, getCourseTotalClasses } from "../config/s
 import { checkCourseCompletion } from "./licenseReminderService";
 import { completeStudent } from "./studentService";
 import { db } from "../firebase";
-import { doc, getDoc, getDocs, getDocsFromServer, updateDoc, addDoc, collection, query, where, serverTimestamp, writeBatch } from "firebase/firestore";
+import { doc, getDoc, getDocs, getDocsFromServer, updateDoc, addDoc, deleteDoc, collection, query, where, serverTimestamp, writeBatch } from "firebase/firestore";
 
 const ATTENDANCE = "attendance";
 const STUDENTS = "students";
@@ -79,10 +79,6 @@ export async function markAttendance(studentId, date, present, branchId, km = 5,
 
   if (!student.trainingStartDate) throw new Error("Training has not started yet.");
 
-  const validTill = student.maximumValidDate || addDays(student.trainingStartDate, VALIDITY_DAYS);
-  if (date < student.trainingStartDate) throw new Error("Attendance can be marked only from the training start date.");
-  if (date > validTill) throw new Error(`Attendance can be marked only within ${VALIDITY_DAYS} days of training (valid till ${validTill}).`);
-
   const status = computeStatus(student);
   if (status === "completed") throw new Error("Course already completed.");
   if (status === "expired") throw new Error("Training validity expired. Penalty required.");
@@ -119,6 +115,18 @@ export async function markAttendance(studentId, date, present, branchId, km = 5,
     if (currentProgress + kmDays >= totalClasses) {
       tryAutoComplete(studentId, currentProgress + kmDays, student).catch(() => {});
     }
+  }
+}
+
+export async function deleteAttendance(attendanceId) {
+  const attSnap = await getDoc(doc(db, ATTENDANCE, attendanceId));
+  if (!attSnap.exists()) return;
+  const att = attSnap.data();
+  await deleteDoc(doc(db, ATTENDANCE, attendanceId));
+
+  const studentSnap = await getDoc(doc(db, STUDENTS, att.studentId));
+  if (studentSnap.exists()) {
+    await recalcProgress(att.studentId, studentSnap.data());
   }
 }
 
