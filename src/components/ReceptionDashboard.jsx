@@ -412,7 +412,9 @@ export default function ReceptionDashboard() {
     if (!s.phone) { addNotification("No phone number on record", "error"); return; }
     let phone = s.phone.toString().replace(/\D/g, "");
     if (phone.length === 10) phone = "91" + phone;
-    const url = `https://wa.me/${phone}?text=${encodeURIComponent(SCHOOL.studentWelcomeMessage(s))}`;
+    const branch = branches.find((b) => b.id === s.branchId);
+    const schoolName = (branch?.name && SCHOOL.branchSchoolNames?.[branch.name]) || SCHOOL.name;
+    const url = `https://wa.me/${phone}?text=${encodeURIComponent(SCHOOL.studentWelcomeMessage(s, schoolName))}`;
     window.open(url, "_blank", "noopener,noreferrer");
   };
 

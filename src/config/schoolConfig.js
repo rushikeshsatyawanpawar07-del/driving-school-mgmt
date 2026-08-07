@@ -26,15 +26,19 @@ const SCHOOL = {
     Kirkatwadi: "bharatismotordrivingschool@gmail.com",
     Vadgaon: "bharatismotordrivingschool@gmail.com",
   },
+  branchSchoolNames: {
+    Kirkatwadi: "BHARATIS DRIVING SCHOOL",
+  },
   currency: "Rs. ",
   locale: "en-IN",
   whatsappMessage: (name) =>
     `Hello ${name}, you visited NEW BHARATIS MOTOR DRIVING SCHOOL a few days ago. Are you still interested in joining our driving course?`,
-  studentWelcomeMessage: (student) =>
-    [
+  studentWelcomeMessage: (student, schoolName) => {
+    const name = schoolName || SCHOOL.name;
+    return [
       `Hello ${student.name} 👋,`,
       ``,
-      `Thank you for joining ${SCHOOL.name}! 🎉 We are excited to have you as a part of our family.`,
+      `Thank you for joining ${name}! 🎉 We are excited to have you as a part of our family.`,
       ``,
       `Here are your login details:`,
       `Student ID: ${student.studentId}`,
@@ -57,8 +61,9 @@ const SCHOOL = {
       `Step 6 – Wait for a couple of minutes, and you will see our app logo on your home screen. Now you can easily access all your details anytime! 🚗✅`,
       ``,
       `Thank you once again and happy driving! 😊`,
-      `— ${SCHOOL.name}`,
-    ].join("\n"),
+      `— ${name}`,
+    ].join("\n");
+  },
   courses: [
     { id: "Two Wheeler Training Only", label: "Two Wheeler Training Only", duration: "15 Days", totalClasses: "15", classDuration: "30 Minutes", price: 3000 },
     { id: "Two Wheeler Training + License", label: "Two Wheeler Training + License", duration: "15 Days", totalClasses: "15", classDuration: "30 Minutes", price: 5000 },

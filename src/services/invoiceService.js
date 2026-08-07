@@ -79,7 +79,8 @@ export async function generateInvoicePDF(student, _teachers, branchName) {
 
   docPdf.setFont("helvetica", "bold");
   docPdf.setFontSize(18);
-  docPdf.text("NEW BHARATIS DRIVING SCHOOL", pw / 2, 46, { align: "center" });
+  const schoolName = (branchName && SCHOOL.branchSchoolNames?.[branchName]) || "NEW BHARATIS DRIVING SCHOOL";
+  docPdf.text(schoolName, pw / 2, 46, { align: "center" });
 
   docPdf.setFont("helvetica", "normal");
   docPdf.setFontSize(9);
