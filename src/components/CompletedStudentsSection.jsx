@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
-import { subscribeCompletedStudents } from "../services/studentService";
-import { Search, Eye, ArrowLeft, Phone, CheckCircle, ChevronRight, RefreshCw } from "lucide-react";
+import { subscribeCompletedStudents, restoreStudent } from "../services/studentService";
+import { Search, Eye, ArrowLeft, Phone, CheckCircle, ChevronRight, RefreshCw, Undo2 } from "lucide-react";
 
 function fmtDate(ts) {
   if (!ts) return "—";
@@ -16,6 +16,8 @@ export default function CompletedStudentsSection({ branchId, branchName }) {
   const [reloadKey, setReloadKey] = useState(0);
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState(null);
+  const [confirmRestore, setConfirmRestore] = useState(null);
+  const [restoring, setRestoring] = useState(false);
 
   useEffect(() => {
     setLoading(true);
@@ -39,6 +41,19 @@ export default function CompletedStudentsSection({ branchId, branchName }) {
     s.phone?.includes(search) ||
     (s.studentId || "").toLowerCase().includes(search.toLowerCase())
   );
+
+  const handleRestore = async () => {
+    if (!confirmRestore) return;
+    setRestoring(true);
+    try {
+      await restoreStudent(confirmRestore.id);
+      setConfirmRestore(null);
+    } catch (e) {
+      alert("Failed to restore student: " + (e?.message || e));
+    } finally {
+      setRestoring(false);
+    }
+  };
 
   if (selected) {
     const s = selected;
@@ -144,6 +159,7 @@ export default function CompletedStudentsSection({ branchId, branchName }) {
                     <td>{fmtDate(s.completedAt)}</td>
                     <td>
                       <button className="btn btn-icon btn-view" title="View" onClick={() => setSelected(s)}><Eye size={18} /></button>
+                      <button className="btn btn-icon btn-danger" title="Restore to Active" onClick={() => setConfirmRestore(s)}><Undo2 size={18} /></button>
                     </td>
                   </tr>
                 ))}
@@ -161,12 +177,38 @@ export default function CompletedStudentsSection({ branchId, branchName }) {
                     {s.phone || "—"} · {s.course || "—"}
                   </div>
                 </div>
+                <button
+                  className="btn btn-icon btn-danger"
+                  style={{ flexShrink: 0 }}
+                  title="Restore to Active"
+                  onClick={(e) => { e.stopPropagation(); setConfirmRestore(s); }}
+                >
+                  <Undo2 size={16} />
+                </button>
                 <span className="badge badge-success" style={{ flexShrink: 0 }}>Done</span>
                 <ChevronRight size={16} style={{ color: "var(--gray-400)", flexShrink: 0 }} />
               </div>
             ))}
           </div>
         </>
+      )}
+
+      {confirmRestore && (
+        <div className="modal-overlay" onClick={() => setConfirmRestore(null)}>
+          <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 420 }}>
+            <h3>Restore Student?</h3>
+            <p style={{ fontSize: 14, color: "var(--gray-600)", marginTop: 8 }}>
+              Restore <strong>{confirmRestore.name}</strong> ({confirmRestore.studentId || "—"}) to the Active Students
+              list? Their attendance, progress and fee records will come back exactly as before.
+            </p>
+            <div className="form-actions" style={{ marginTop: 16 }}>
+              <button className="btn btn-primary" disabled={restoring} onClick={handleRestore}>
+                {restoring ? "Restoring..." : "Yes, Restore"}
+              </button>
+              <button className="btn btn-secondary" onClick={() => setConfirmRestore(null)}>Cancel</button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

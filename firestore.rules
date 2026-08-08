@@ -86,7 +86,7 @@ service cloud.firestore {
         (isTeacher() && request.resource.data.assignedTeacherId == request.auth.uid) ||
         (isClient() && request.resource.data.clientAuthUid == request.auth.uid);
       allow update: if isOwner();
-      allow delete: if isOwner();
+      allow delete: if isOwner() || (isReceptionistOrAuth() && resource.data.branchId == getReceptionistBranch(request.auth.uid));
     }
 
     // ── teachers ──

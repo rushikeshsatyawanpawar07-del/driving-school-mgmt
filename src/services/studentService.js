@@ -3,7 +3,7 @@ import {
   getDocs, getDoc, query, orderBy, where, serverTimestamp, runTransaction
 } from "firebase/firestore";
 import { db } from "../firebase";
-import { SCHOOL } from "../config/schoolConfig";
+import { SCHOOL, getCourseTotalClasses } from "../config/schoolConfig";
 import { generateStudentReminders } from "./licenseReminderService";
 
 const STUDENTS = "students";
@@ -119,6 +119,23 @@ export async function completeStudent(id) {
 
   await deleteDoc(doc(db, STUDENTS, id));
   return { id, ...data };
+}
+
+export async function restoreStudent(id) {
+  const snap = await getDoc(doc(db, COMPLETED, id));
+  if (!snap.exists()) throw new Error("Completed student not found");
+  const data = snap.data();
+
+  const totalClasses = getCourseTotalClasses(data.course, data.totalClasses);
+  const progress = Number(data.trainingProgress) || 0;
+  const trainingStatus = !data.trainingStartDate ? "not_started" : (progress >= totalClasses ? "completed" : "active");
+
+  const restored = { ...data, status: "active", trainingStatus };
+  delete restored.completedAt;
+
+  await setDoc(doc(db, STUDENTS, id), restored);
+  await deleteDoc(doc(db, COMPLETED, id));
+  return { id, ...restored };
 }
 
 export async function getStudentByAuthUid(authUid) {
