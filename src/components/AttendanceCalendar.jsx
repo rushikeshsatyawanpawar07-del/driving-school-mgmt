@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { ArrowLeft } from "lucide-react";
 import { db } from "../firebase";
 import { collection, query, where, getDocs } from "firebase/firestore";
-import { getCourseTotalClasses, VALIDITY_DAYS } from "../config/schoolConfig";
+import { getCourseTotalClasses } from "../config/schoolConfig";
 import { computeStatus } from "../services/attendanceService";
 
 export default function AttendanceCalendar({ student, onBack }) {
@@ -30,7 +30,7 @@ export default function AttendanceCalendar({ student, onBack }) {
   const renderCalendar = () => {
     const todayStr = new Date().toISOString().split("T")[0];
     const start = student.trainingStartDate;
-    const end = student.maximumValidDate || (() => { const d = new Date(start + "T00:00:00"); d.setDate(d.getDate() + VALIDITY_DAYS); return d.toISOString().split("T")[0]; })();
+    const end = todayStr;
     const dates = [];
     let cursor = new Date(start + "T00:00:00");
     const last = new Date(end + "T00:00:00");
@@ -123,7 +123,8 @@ export default function AttendanceCalendar({ student, onBack }) {
             <div className="empty-state">Training has not started yet.</div>
           ) : (
             <div style={{ marginBottom: 16, fontSize: 13, color: "var(--gray-600)" }}>
-              Training window: <strong>{student.trainingStartDate}</strong> → <strong>{student.maximumValidDate || (() => { const d = new Date(student.trainingStartDate + "T00:00:00"); d.setDate(d.getDate() + VALIDITY_DAYS); return d.toISOString().split("T")[0]; })()}</strong> ({VALIDITY_DAYS} days)
+              Training started: <strong>{student.trainingStartDate}</strong> &nbsp;|&nbsp;
+              Progress: <strong>{student.trainingProgress || 0}/{totalClasses}</strong>
             </div>
           )}
 
@@ -139,7 +140,6 @@ export default function AttendanceCalendar({ student, onBack }) {
           {student.trainingStartDate && (
             <div style={{ marginTop: 12, padding: 12, background: "#F9FAFB", borderRadius: 8, fontSize: 13, lineHeight: 1.6 }}>
               <strong>Training started:</strong> {student.trainingStartDate} &nbsp;|&nbsp;
-              <strong>Valid until:</strong> {student.maximumValidDate || "—"} &nbsp;|&nbsp;
               <strong>Progress:</strong> {student.trainingProgress || 0}/{totalClasses} &nbsp;|&nbsp;
               <strong>Status:</strong>{" "}
               <span className={`badge ${

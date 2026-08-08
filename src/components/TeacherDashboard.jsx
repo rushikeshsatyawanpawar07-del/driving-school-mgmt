@@ -9,7 +9,7 @@ import { useBranch } from "../context/BranchContext";
 import { getStudentsByTeacher, getCompletedStudentsByTeacher } from "../services/studentService";
 import { markAttendance, startTraining, isMonday, computeStatus, autoConfirmPending, syncProgress } from "../services/attendanceService";
 import { LayoutDashboard, Users, ClipboardList, Calendar, Car, Phone, User, BookOpen, Wallet, Play, AlertTriangle, X, CheckCircle } from "lucide-react";
-import { SCHOOL, TRAINING_DAYS, VALIDITY_DAYS, getCourseTotalClasses } from "../config/schoolConfig";
+import { SCHOOL, getCourseTotalClasses } from "../config/schoolConfig";
 import StudentTrainingCalendar from "./StudentTrainingCalendar";
 import RefreshButton from "./RefreshButton";
 
@@ -38,13 +38,6 @@ export default function TeacherDashboard() {
   const [completedLoading, setCompletedLoading] = useState(false);
   const [completedError, setCompletedError] = useState("");
   const KM_OPTIONS = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50];
-
-  const addDaysLocal = (dateStr, days) => {
-    const d = new Date(dateStr + "T00:00:00");
-    d.setDate(d.getDate() + days);
-    return d.toISOString().split("T")[0];
-  };
-  const maxValidFor = (s) => s.maximumValidDate || (s.trainingStartDate ? addDaysLocal(s.trainingStartDate, VALIDITY_DAYS) : "");
 
   const loadStudents = useCallback(async () => {
     setLoading(true);
@@ -219,21 +212,21 @@ export default function TeacherDashboard() {
                   <div className="stat-icon stat-icon-green"><ClipboardList size={24} /></div>
                   <div className="stat-body">
                     <h3>Active Training</h3>
-                    <p className="stat-number">{students.filter((s) => (s.trainingStatus || computeStatus(s)) === "active").length}</p>
+                    <p className="stat-number">{students.filter((s) => (computeStatus(s)) === "active").length}</p>
                   </div>
                 </div>
                 <div className="stat-card" style={{ cursor: "pointer" }} onClick={openCompleted} title="View completed students">
                   <div className="stat-icon stat-icon-purple"><CheckCircle size={24} /></div>
                   <div className="stat-body">
                     <h3>Completed</h3>
-                    <p className="stat-number">{students.filter((s) => (s.trainingStatus || computeStatus(s)) === "completed").length}</p>
+                    <p className="stat-number">{students.filter((s) => (computeStatus(s)) === "completed").length}</p>
                   </div>
                 </div>
                 <div className="stat-card">
                   <div className="stat-icon stat-icon-red"><LayoutDashboard size={24} /></div>
                   <div className="stat-body">
                     <h3>Not Started</h3>
-                    <p className="stat-number">{students.filter((s) => (s.trainingStatus || computeStatus(s)) === "not_started").length}</p>
+                    <p className="stat-number">{students.filter((s) => (computeStatus(s)) === "not_started").length}</p>
                   </div>
                 </div>
               </div>
@@ -280,7 +273,7 @@ export default function TeacherDashboard() {
                           </thead>
                           <tbody>
                             {filtered.map((s) => {
-                              const tStatus = s.trainingStatus || computeStatus(s);
+                              const tStatus = computeStatus(s);
                               const tProgress = Number(s.trainingProgress) || 0;
                               const pending = s.pendingFees ?? (s.courseFees || 0) - (s.feesPaid || 0);
                               return (
@@ -308,7 +301,7 @@ export default function TeacherDashboard() {
                     </div>
                     <div className="mobile-cards">
                       {filtered.map((s) => {
-                        const tStatus = s.trainingStatus || computeStatus(s);
+                        const tStatus = computeStatus(s);
                         const tProgress = Number(s.trainingProgress) || 0;
                         const pending = s.pendingFees ?? (s.courseFees || 0) - (s.feesPaid || 0);
                         return (
@@ -372,16 +365,15 @@ export default function TeacherDashboard() {
                     </thead>
                     <tbody>
                       {filteredAttendance.map((s) => {
-                        const tStatus = s.trainingStatus || computeStatus(s);
+                        const tStatus = computeStatus(s);
                         const tProgress = Number(s.trainingProgress) || 0;
-                        const withinWindow = !!s.trainingStartDate && todayStr >= s.trainingStartDate && todayStr <= maxValidFor(s);
                         return (
                         <tr key={s.id}>
                           <td className="td-name">{s.name}</td>
                           <td><span className="badge badge-course td-course" title={s.course}>{s.course}</span></td>
 <td className="td-attendance">{tProgress}/{getCourseTotalClasses(s.course, s.totalClasses)}</td>
                           <td style={{ minWidth: 140 }}>
-                            {tStatus === "active" && withinWindow && !attendanceMap[s.id]?.status && (
+                            {tStatus === "active" && !attendanceMap[s.id]?.status && (
                               <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                                 <select
                                   value={kmValues[s.id] || 5}
@@ -417,7 +409,7 @@ export default function TeacherDashboard() {
                           </td>
                           <td className="td-actions" style={{ textAlign: "center" }}>
                             {tStatus === "active" ? (
-                              <button className="btn btn-sm" title="Open 40-day calendar" onClick={() => setCalStudent(s)}>
+                              <button className="btn btn-sm" title="Open attendance calendar" onClick={() => setCalStudent(s)}>
                                 <Calendar size={15} />
                               </button>
                             ) : (
@@ -440,7 +432,7 @@ export default function TeacherDashboard() {
                                 <span className={`badge ${attendanceMap[s.id]?.present ? "badge-success" : "badge-danger"}`} style={{ fontSize: 12, padding: "4px 10px" }}>
                                   {attendanceMap[s.id]?.present ? "✅ Present" : "❌ Absent"}
                                 </span>
-                              ) : withinWindow ? (
+                              ) : (
                                 <div className="action-btns attendance-actions">
                                   <button
                                     className="btn btn-sm btn-success"
@@ -456,13 +448,6 @@ export default function TeacherDashboard() {
                                   >
                                     Absent
                                   </button>
-                                </div>
-                              ) : (
-                                <div>
-                                  <span className="badge badge-warning" style={{ fontSize: 12 }}>Outside window</span>
-                                  <div style={{ fontSize: 11, color: "var(--gray-500)", marginTop: 4 }}>
-                                    {s.trainingStartDate} → {maxValidFor(s)}
-                                  </div>
                                 </div>
                               )
                             ) : tStatus === "completed" ? (
@@ -500,9 +485,6 @@ export default function TeacherDashboard() {
                     onChange={(e) => setTrainingStartDate(e.target.value)}
                   />
                 </div>
-                <p style={{ fontSize: 12, color: "var(--gray-500)", marginTop: 8 }}>
-                  Maximum valid date will be {trainingStartDate ? (() => { const d = new Date(trainingStartDate + "T00:00:00"); d.setDate(d.getDate() + VALIDITY_DAYS); return d.toISOString().split("T")[0]; })() : "—"} ({VALIDITY_DAYS} days from start)
-                </p>
                 <div className="form-actions" style={{ marginTop: 16 }}>
                   <button className="btn btn-primary" onClick={handleStartTraining}>Confirm Start</button>
                   <button className="btn btn-secondary" onClick={() => setStartTrainingStudent(null)}>Cancel</button>

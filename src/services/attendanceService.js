@@ -1,4 +1,4 @@
-import { TRAINING_DAYS, VALIDITY_DAYS, getCourseTotalClasses } from "../config/schoolConfig";
+import { getCourseTotalClasses } from "../config/schoolConfig";
 import { checkCourseCompletion } from "./licenseReminderService";
 import { completeStudent } from "./studentService";
 import { db } from "../firebase";
@@ -11,21 +11,12 @@ export function isMonday(dateStr) {
   return new Date(dateStr + "T00:00:00").getDay() === 1;
 }
 
-function addDays(dateStr, days) {
-  const d = new Date(dateStr + "T00:00:00");
-  d.setDate(d.getDate() + days);
-  return d.toISOString().split("T")[0];
-}
-
 export function computeStatus(student) {
   const progress = Number(student.trainingProgress) || 0;
-  const maxDate = student.maximumValidDate;
-  const today = new Date().toISOString().split("T")[0];
   const totalClasses = getCourseTotalClasses(student.course, student.totalClasses);
 
   if (!student.trainingStartDate) return "not_started";
   if (progress >= totalClasses) return "completed";
-  if (today > maxDate) return "expired";
   return "active";
 }
 
@@ -41,10 +32,8 @@ async function tryAutoComplete(studentId, newProgress, student) {
 }
 
 export async function startTraining(studentId, startDate) {
-  const maxDate = addDays(startDate, VALIDITY_DAYS);
   await updateDoc(doc(db, STUDENTS, studentId), {
     trainingStartDate: startDate,
-    maximumValidDate: maxDate,
     trainingProgress: 0,
     trainingStatus: "active",
   });
@@ -81,7 +70,6 @@ export async function markAttendance(studentId, date, present, branchId, km = 5,
 
   const status = computeStatus(student);
   if (status === "completed") throw new Error("Course already completed.");
-  if (status === "expired") throw new Error("Training validity expired. Penalty required.");
 
   const q = query(collection(db, ATTENDANCE), where("studentId", "==", studentId));
   const snap = await getDocs(q);

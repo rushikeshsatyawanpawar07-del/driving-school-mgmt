@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { collection, query, where, onSnapshot } from "firebase/firestore";
 import { db } from "../firebase";
-import { markAttendance, deleteAttendance, isMonday } from "../services/attendanceService";
+import { markAttendance, deleteAttendance, isMonday, computeStatus } from "../services/attendanceService";
 import { getCourseTotalClasses } from "../config/schoolConfig";
 import { X, ChevronLeft, ChevronRight } from "lucide-react";
 
@@ -141,7 +141,7 @@ export default function StudentTrainingCalendar({ student, branchId, onClose }) 
         <div style={{ fontSize: 13, color: "var(--gray-600)", marginBottom: 12 }}>
           Training started: <strong>{student.trainingStartDate || "—"}</strong> &nbsp;|&nbsp;
           Progress: <strong>{student.trainingProgress || 0}/{totalClasses}</strong> &nbsp;|&nbsp;
-          <span className={`badge ${student.trainingStatus === "active" ? "badge-success" : "badge-warning"}`}>{student.trainingStatus || "—"}</span>
+          <span className={`badge ${computeStatus(student) === "active" ? "badge-success" : computeStatus(student) === "completed" ? "badge-primary" : "badge-warning"}`}>{computeStatus(student).replace("_", " ")}</span>
         </div>
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 4 }}>
