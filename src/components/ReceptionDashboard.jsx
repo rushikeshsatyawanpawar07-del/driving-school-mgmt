@@ -10,7 +10,7 @@ import {
   getInquiries, addInquiry, updateInquiry, deleteInquiry, checkFollowUps, markFollowUpSent,
 } from "../services/inquiryService";
 import {
-  getStudents, addStudent, updateStudent, deleteStudent, getStudent, recordPayment, assignStudentToTeacher, completeStudent,
+  getStudents, addStudent, updateStudent, deleteStudent, getStudent, recordPayment, assignStudentToTeacher,
 } from "../services/studentService";
 import {
   getTeachers,
@@ -398,31 +398,6 @@ export default function ReceptionDashboard() {
     setStudentDeleting(null);
   };
 
-  const handleCompleteStudent = async (id) => {
-    setStudentDeleting(id);
-    try {
-      await completeStudent(id);
-      addNotification("Student marked as completed");
-      loadStudents();
-    } catch { addNotification("Failed to complete student", "error"); }
-    setStudentDeleting(null);
-  };
-
-  const confirmCompleteStudent = (s) => {
-    const total = getCourseTotalClasses(s.course, s.totalClasses);
-    const progress = Number(s.trainingProgress) || 0;
-    const remaining = total - progress;
-    const baseMsg = "They will move to Completed Students and be removed from the active student list, assignment and schedule.";
-    const message = remaining > 0
-      ? `${s.name}'s attendance is remaining ${remaining} day${remaining > 1 ? "s" : ""} (${progress}/${total} days done). Are you sure you want to complete this student? ${baseMsg}`
-      : `Mark ${s.name} as completed? ${baseMsg}`;
-    setConfirm({
-      title: remaining > 0 ? "Attendance Days Remaining" : "Mark as Completed",
-      message,
-      onConfirm: () => handleCompleteStudent(s.id),
-    });
-  };
-
   const handleWhatsAppStudent = (s) => {
     if (!s.phone) { addNotification("No phone number on record", "error"); return; }
     let phone = s.phone.toString().replace(/\D/g, "");
@@ -725,7 +700,6 @@ export default function ReceptionDashboard() {
                                       <button className="btn btn-icon" title="Copy Student ID" onClick={() => { navigator.clipboard.writeText(s.studentId).catch(() => {}); addNotification("Student ID copied!"); }}><Copy size={18} /></button>
                                     )}
                                     <button className="btn btn-icon btn-whatsapp" title="Send WhatsApp" onClick={() => handleWhatsAppStudent(s)}><MessageCircle size={18} /></button>
-                                    <button className="btn btn-icon btn-success" title="Mark as Completed" disabled={studentDeleting === s.id} onClick={() => confirmCompleteStudent(s)}><CheckCircle size={18} /></button>
                                     <button className="btn btn-icon btn-delete" title="Delete" disabled={studentDeleting === s.id} onClick={() => setConfirm({ message: `Delete ${s.name}?`, onConfirm: () => handleDeleteStudent(s.id) })}><Trash2 size={18} /></button>
                                   </div>
                                 </td>
@@ -756,7 +730,6 @@ export default function ReceptionDashboard() {
                                 <button className="btn btn-sm" onClick={() => { navigator.clipboard.writeText(s.studentId).catch(() => {}); addNotification("Student ID copied!"); }}><Copy size={16} /> Copy ID</button>
                               )}
                               <button className="btn btn-sm btn-whatsapp" onClick={() => handleWhatsAppStudent(s)}><MessageCircle size={16} /> WhatsApp</button>
-                              <button className="btn btn-sm btn-success" disabled={studentDeleting === s.id} onClick={() => confirmCompleteStudent(s)}><CheckCircle size={16} /> Complete</button>
                               <button className="btn btn-sm btn-danger" disabled={studentDeleting === s.id} onClick={() => setConfirm({ message: `Delete ${s.name}?`, onConfirm: () => handleDeleteStudent(s.id) })}><Trash2 size={16} /> Delete</button>
                             </div>
                           </div>
