@@ -1,5 +1,9 @@
 import { useState, useEffect } from "react";
 import { subscribeAllVehicleServices, deleteVehicleService, updateVehicleService } from "../services/vehicleService";
+import {
+  generateTransferInvoice, generatePucInvoice, generateInsuranceInvoice, generateHypothicationInvoice, shareInvoiceWhatsApp,
+} from "../services/invoiceService";
+import { getInvoiceSchoolName } from "../config/schoolConfig";
 import TransferOfOwnershipSection from "./TransferOfOwnershipSection";
 import PucSection from "./PucSection";
 import InsuranceSection from "./InsuranceSection";
@@ -96,6 +100,22 @@ export default function VehicleServicesList({ branchId, branchName }) {
     const phone = r.phone.toString().replace(/\D/g, "");
     const msg = `Hello ${r.name}, this is a follow-up from NEW BHARATIS MOTOR DRIVING SCHOOL. ${r.note} is due on ${r.date}. Please contact us.`;
     window.open(`https://wa.me/${phone}?text=${encodeURIComponent(msg)}`, "_blank", "noopener,noreferrer");
+  };
+
+  const handleShareInvoice = async (r) => {
+    const phone = r.buyerPhone || r.phone;
+    if (!phone) return;
+    const genMap = {
+      transfer: generateTransferInvoice,
+      puc: generatePucInvoice,
+      insurance: generateInsuranceInvoice,
+      hypothication: generateHypothicationInvoice,
+    };
+    const gen = genMap[r.serviceType];
+    if (!gen) return;
+    const name = r.buyerName || r.name || "";
+    const caption = `Hello ${name}, your invoice from ${getInvoiceSchoolName(branchName)} is attached.`;
+    await shareInvoiceWhatsApp(gen, r, branchName, caption);
   };
 
   if (!branchId) {
@@ -334,6 +354,9 @@ export default function VehicleServicesList({ branchId, branchName }) {
                     </td>
                     <td>
                       <div className="action-btns">
+                        <button className="btn btn-sm btn-whatsapp" title="Share invoice on WhatsApp" disabled={!displayPhone(r)} onClick={() => handleShareInvoice(r)}>
+                          <MessageCircle size={15} />
+                        </button>
                         <button className="btn btn-sm" title="View" onClick={() => setDetailRecord(r)}>
                           <Eye size={15} />
                         </button>

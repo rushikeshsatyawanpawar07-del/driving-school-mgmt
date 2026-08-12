@@ -6,7 +6,8 @@ import {
 } from "../services/licenseService";
 import { collection, query, where, getDocs } from "firebase/firestore";
 import { db } from "../firebase";
-import { generateLicenseServiceInvoice } from "../services/invoiceService";
+import { generateLicenseServiceInvoice, shareInvoiceWhatsApp } from "../services/invoiceService";
+import { getInvoiceSchoolName } from "../config/schoolConfig";
 import { Eye, Pencil, Trash2, Search, Plus, ArrowLeft, Car, Phone, CreditCard, Wallet, BadgeAlert, User, Calendar, MapPin, MessageCircle, Check } from "lucide-react";
 
 const emptyForm = {
@@ -272,6 +273,12 @@ export default function LicenseServicesSection({ branchId, branchName }) {
       ? `Hello ${r.name}, this is a follow-up from NEW BHARATIS MOTOR DRIVING SCHOOL. ${r.note}`
       : `Hello ${r.name}, this is a follow-up from NEW BHARATIS MOTOR DRIVING SCHOOL. Please contact us.`;
     window.open(`https://wa.me/${phone}?text=${encodeURIComponent(msg)}`, "_blank", "noopener,noreferrer");
+  };
+
+  const handleShareInvoice = async (r) => {
+    if (!r.phone) return;
+    const caption = `Hello ${r.name}, your invoice from ${getInvoiceSchoolName(branchName)} is attached.`;
+    await shareInvoiceWhatsApp(generateLicenseServiceInvoice, r, branchName, caption);
   };
 
   if (!branchId) {
@@ -620,6 +627,9 @@ export default function LicenseServicesSection({ branchId, branchName }) {
                   </td>
                   <td>
                     <div className="action-btns">
+                      <button className="btn btn-sm btn-whatsapp" title="Share invoice on WhatsApp" disabled={!r.phone} onClick={() => handleShareInvoice(r)}>
+                        <MessageCircle size={15} />
+                      </button>
                       <button className="btn btn-sm" title="View" onClick={() => handleView(r.id)}>
                         <Eye size={15} />
                       </button>

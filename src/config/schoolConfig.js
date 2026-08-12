@@ -29,6 +29,9 @@ const SCHOOL = {
   branchSchoolNames: {
     Kirkatwadi: "BHARATIS DRIVING SCHOOL",
   },
+  invoiceBranchSchoolNames: {
+    Kirkatwadi: "BHARATIS DRIVING SCHOOL",
+  },
   currency: "Rs. ",
   locale: "en-IN",
   whatsappMessage: (name) =>
@@ -80,6 +83,10 @@ const TRAINING_DAYS = 25;
 export function getCourseTotalClasses(courseId, override) {
   if (override) return Number(override);
   return COURSE_TOTAL_CLASSES[courseId] || TRAINING_DAYS;
+}
+
+export function getInvoiceSchoolName(branchName) {
+  return (branchName && SCHOOL.invoiceBranchSchoolNames?.[branchName]) || "NEW BHARATIS DRIVING SCHOOL";
 }
 
 export { SCHOOL, COURSE_TOTAL_CLASSES, TRAINING_DAYS };

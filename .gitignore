@@ -11,6 +11,8 @@ node_modules
 dist
 dist-ssr
 *.local
+serviceAccountKey.json
+scripts/analyze-data.mjs
 
 # Editor directories and files
 .vscode/*

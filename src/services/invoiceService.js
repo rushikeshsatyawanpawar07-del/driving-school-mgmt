@@ -1,7 +1,7 @@
 import jsPDF from "jspdf";
 import { doc, runTransaction, serverTimestamp } from "firebase/firestore";
 import { db } from "../firebase";
-import { SCHOOL } from "../config/schoolConfig";
+import { SCHOOL, getInvoiceSchoolName } from "../config/schoolConfig";
 
 const COUNTER_REF = doc(db, "counters", "invoiceCounter");
 
@@ -79,7 +79,7 @@ export async function generateInvoicePDF(student, _teachers, branchName) {
 
   docPdf.setFont("helvetica", "bold");
   docPdf.setFontSize(18);
-  const schoolName = (branchName && SCHOOL.branchSchoolNames?.[branchName]) || "NEW BHARATIS DRIVING SCHOOL";
+  const schoolName = getInvoiceSchoolName(branchName);
   docPdf.text(schoolName, pw / 2, 46, { align: "center" });
 
   docPdf.setFont("helvetica", "normal");
@@ -363,7 +363,7 @@ export async function generateInvoicePDF(student, _teachers, branchName) {
   docPdf.save(filename);
 }
 
-export async function generateLicenseServiceInvoice(record, branchName) {
+export async function generateLicenseServiceInvoice(record, branchName, opts = {}) {
   const invNo = await getNextInvoiceNumber();
   const docPdf = new jsPDF({ unit: "mm", format: "a4" });
   const pw = 210, ph = 297, m = 15;
@@ -406,7 +406,7 @@ export async function generateLicenseServiceInvoice(record, branchName) {
   docPdf.setFont("helvetica", "bold");
   docPdf.setFontSize(17);
   docPdf.setTextColor(0, 0, 0);
-  docPdf.text("NEW BHARATIS MOTOR DRIVING SCHOOL", pw / 2, 33, { align: "center" });
+  docPdf.text(getInvoiceSchoolName(branchName), pw / 2, 33, { align: "center" });
 
   docPdf.setFont("helvetica", "normal");
   docPdf.setFontSize(9);
@@ -531,10 +531,11 @@ export async function generateLicenseServiceInvoice(record, branchName) {
   docPdf.line(pw - m - 55, y + 2, pw - m, y + 2);
 
   const filename = (record.name || "Customer").replace(/\s+/g, "_") + "_LicenseService_Invoice.pdf";
+  if (opts.returnBlob) return docPdf.output("blob");
   docPdf.save(filename);
 }
 
-export async function generateTransferInvoice(record, branchName) {
+export async function generateTransferInvoice(record, branchName, opts = {}) {
   const invNo = await getNextInvoiceNumber();
   const docPdf = new jsPDF({ unit: "mm", format: "a4" });
   const pw = 210, ph = 297, m = 15;
@@ -577,7 +578,7 @@ export async function generateTransferInvoice(record, branchName) {
   docPdf.setFont("helvetica", "bold");
   docPdf.setFontSize(17);
   docPdf.setTextColor(0, 0, 0);
-  docPdf.text("NEW BHARATIS MOTOR DRIVING SCHOOL", pw / 2, 33, { align: "center" });
+  docPdf.text(getInvoiceSchoolName(branchName), pw / 2, 33, { align: "center" });
 
   docPdf.setFont("helvetica", "normal");
   docPdf.setFontSize(9);
@@ -701,10 +702,11 @@ export async function generateTransferInvoice(record, branchName) {
   docPdf.line(pw - m - 55, y + 2, pw - m, y + 2);
 
   const filename = (record.buyerName || "Customer").replace(/\s+/g, "_") + "_TransferOfOwnership_Invoice.pdf";
+  if (opts.returnBlob) return docPdf.output("blob");
   docPdf.save(filename);
 }
 
-export async function generatePucInvoice(record, branchName) {
+export async function generatePucInvoice(record, branchName, opts = {}) {
   const invNo = await getNextInvoiceNumber();
   const docPdf = new jsPDF({ unit: "mm", format: "a4" });
   const pw = 210, ph = 297, m = 15;
@@ -747,7 +749,7 @@ export async function generatePucInvoice(record, branchName) {
   docPdf.setFont("helvetica", "bold");
   docPdf.setFontSize(17);
   docPdf.setTextColor(0, 0, 0);
-  docPdf.text("NEW BHARATIS MOTOR DRIVING SCHOOL", pw / 2, 33, { align: "center" });
+  docPdf.text(getInvoiceSchoolName(branchName), pw / 2, 33, { align: "center" });
 
   docPdf.setFont("helvetica", "normal");
   docPdf.setFontSize(9);
@@ -879,10 +881,11 @@ export async function generatePucInvoice(record, branchName) {
   docPdf.line(pw - m - 55, y + 2, pw - m, y + 2);
 
   const filename = (record.name || "Customer").replace(/\s+/g, "_") + "_PUC_Invoice.pdf";
+  if (opts.returnBlob) return docPdf.output("blob");
   docPdf.save(filename);
 }
 
-export async function generateInsuranceInvoice(record, branchName) {
+export async function generateInsuranceInvoice(record, branchName, opts = {}) {
   const invNo = await getNextInvoiceNumber();
   const docPdf = new jsPDF({ unit: "mm", format: "a4" });
   const pw = 210, ph = 297, m = 15;
@@ -925,7 +928,7 @@ export async function generateInsuranceInvoice(record, branchName) {
   docPdf.setFont("helvetica", "bold");
   docPdf.setFontSize(17);
   docPdf.setTextColor(0, 0, 0);
-  docPdf.text("NEW BHARATIS MOTOR DRIVING SCHOOL", pw / 2, 33, { align: "center" });
+  docPdf.text(getInvoiceSchoolName(branchName), pw / 2, 33, { align: "center" });
 
   docPdf.setFont("helvetica", "normal");
   docPdf.setFontSize(9);
@@ -1049,10 +1052,11 @@ export async function generateInsuranceInvoice(record, branchName) {
   docPdf.line(pw - m - 55, y + 2, pw - m, y + 2);
 
   const filename = (record.name || "Customer").replace(/\s+/g, "_") + "_Insurance_Invoice.pdf";
+  if (opts.returnBlob) return docPdf.output("blob");
   docPdf.save(filename);
 }
 
-export async function generateHypothicationInvoice(record, branchName) {
+export async function generateHypothicationInvoice(record, branchName, opts = {}) {
   const invNo = await getNextInvoiceNumber();
   const docPdf = new jsPDF({ unit: "mm", format: "a4" });
   const pw = 210, ph = 297, m = 15;
@@ -1095,7 +1099,7 @@ export async function generateHypothicationInvoice(record, branchName) {
   docPdf.setFont("helvetica", "bold");
   docPdf.setFontSize(17);
   docPdf.setTextColor(0, 0, 0);
-  docPdf.text("NEW BHARATIS MOTOR DRIVING SCHOOL", pw / 2, 33, { align: "center" });
+  docPdf.text(getInvoiceSchoolName(branchName), pw / 2, 33, { align: "center" });
 
   docPdf.setFont("helvetica", "normal");
   docPdf.setFontSize(9);
@@ -1217,5 +1221,24 @@ export async function generateHypothicationInvoice(record, branchName) {
   docPdf.line(pw - m - 55, y + 2, pw - m, y + 2);
 
   const filename = (record.name || "Customer").replace(/\s+/g, "_") + "_Hypothication_Invoice.pdf";
+  if (opts.returnBlob) return docPdf.output("blob");
   docPdf.save(filename);
+}
+
+export async function shareInvoiceWhatsApp(generateFn, payload, branchName, caption) {
+  const blob = await generateFn(payload, branchName, { returnBlob: true });
+  const personName = payload.buyerName || payload.name || "Invoice";
+  const fileName = personName.replace(/\s+/g, "_") + "_Invoice.pdf";
+  const file = new File([blob], fileName, { type: "application/pdf" });
+  if (typeof navigator !== "undefined" && navigator.canShare && navigator.canShare({ files: [file] })) {
+    await navigator.share({ files: [file], text: caption });
+    return "shared";
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 3000);
+  return "downloaded";
 }
