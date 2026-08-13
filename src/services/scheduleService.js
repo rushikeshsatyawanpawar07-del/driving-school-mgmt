@@ -13,6 +13,19 @@ export async function getSchedulesByDate(branchId, date) {
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
 
+export async function getSchedulesForStudents(studentIds) {
+  const ids = [...new Set((studentIds || []).filter(Boolean))];
+  if (!ids.length) return [];
+  const results = [];
+  for (let i = 0; i < ids.length; i += 10) {
+    const batch = ids.slice(i, i + 10);
+    const q = query(collection(db, SCHEDULES), where("studentId", "in", batch));
+    const snap = await getDocs(q);
+    snap.docs.forEach((d) => results.push({ id: d.id, ...d.data() }));
+  }
+  return results.sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+}
+
 export async function getSchedulesForStudent(studentId, date) {
   const q = query(
     collection(db, SCHEDULES),

@@ -8,7 +8,8 @@ import { useNotification } from "../context/NotificationContext";
 import { useBranch } from "../context/BranchContext";
 import { getStudentsByTeacher, getCompletedStudentsByTeacher } from "../services/studentService";
 import { markAttendance, startTraining, isMonday, computeStatus, autoConfirmPending, syncProgress } from "../services/attendanceService";
-import { LayoutDashboard, Users, ClipboardList, Calendar, Car, Phone, User, BookOpen, Wallet, Play, AlertTriangle, X, CheckCircle } from "lucide-react";
+import { LayoutDashboard, Users, ClipboardList, Calendar, CalendarClock, Clock, Car, Phone, User, BookOpen, Wallet, Play, AlertTriangle, X, CheckCircle, ArrowLeft } from "lucide-react";
+import { getSchedulesForStudents } from "../services/scheduleService";
 import { SCHOOL, getCourseTotalClasses } from "../config/schoolConfig";
 import StudentTrainingCalendar from "./StudentTrainingCalendar";
 import RefreshButton from "./RefreshButton";
@@ -37,6 +38,8 @@ export default function TeacherDashboard() {
   const [completedList, setCompletedList] = useState([]);
   const [completedLoading, setCompletedLoading] = useState(false);
   const [completedError, setCompletedError] = useState("");
+  const [allSchedules, setAllSchedules] = useState([]);
+  const [scheduleStudent, setScheduleStudent] = useState(null);
   const KM_OPTIONS = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50];
 
   const loadStudents = useCallback(async () => {
@@ -52,6 +55,16 @@ export default function TeacherDashboard() {
   }, [addNotification, user, selectedBranch]);
 
   useEffect(() => { loadStudents(); }, [loadStudents]);
+
+  useEffect(() => {
+    let active = true;
+    const ids = students.map((s) => s.id);
+    if (!ids.length) { setAllSchedules([]); return; }
+    getSchedulesForStudents(ids).then((data) => {
+      if (active) setAllSchedules(data);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [students]);
 
   useEffect(() => {
     if (user?.uid) {
@@ -70,6 +83,29 @@ export default function TeacherDashboard() {
     s.name?.toLowerCase().includes(attSearch.toLowerCase()) ||
     s.phone?.includes(attSearch)
   );
+
+  const schedByStudent = {};
+  allSchedules.forEach((s) => {
+    (schedByStudent[s.studentId] = schedByStudent[s.studentId] || []).push(s);
+  });
+  Object.values(schedByStudent).forEach((list) => list.sort((a, b) => (a.date || "").localeCompare(b.date || "")));
+  const hasUpcomingSchedules = allSchedules.some((s) => s.date && s.date >= todayStr);
+
+  const scheduleRows = students.map((s) => {
+    const scheds = schedByStudent[s.id] || [];
+    const upcoming = scheds.filter((x) => x.date >= todayStr).sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+    const past = scheds.filter((x) => x.date < todayStr).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+    return { student: s, scheds, upcoming, past, next: upcoming[0] || null, last: past[0] || null };
+  });
+  const sortedScheduleRows = [...scheduleRows].sort((a, b) => {
+    if (a.next && b.next) return a.next.date.localeCompare(b.next.date);
+    if (a.next) return -1;
+    if (b.next) return 1;
+    if (a.last && b.last) return b.last.date.localeCompare(a.last.date);
+    if (a.last) return -1;
+    if (b.last) return 1;
+    return (a.student.name || "").localeCompare(b.student.name || "");
+  });
 
   useEffect(() => {
     const loadAttendance = async () => {
@@ -141,6 +177,7 @@ export default function TeacherDashboard() {
 
   const navItems = [
     { key: "dashboard", label: "Dashboard", icon: LayoutDashboard },
+    { key: "schedule", label: "Schedule", icon: CalendarClock },
     { key: "students", label: "Students", icon: Users },
     { key: "attendance", label: "Attendance", icon: ClipboardList },
     { key: "salary", label: "Salary", icon: Wallet },
@@ -162,6 +199,7 @@ export default function TeacherDashboard() {
             >
               <item.icon size={18} />
               {item.label}
+              {item.key === "schedule" && hasUpcomingSchedules && <span className="sidebar-notify-dot" />}
             </button>
           ))}
         </nav>
@@ -188,6 +226,7 @@ export default function TeacherDashboard() {
           </button>
           <h1>
             {view === "dashboard" && "Teacher Dashboard"}
+            {view === "schedule" && "My Schedule"}
             {view === "students" && "My Students"}
             {view === "attendance" && "Mark Attendance"}
             {view === "salary" && "My Salary"}
@@ -235,6 +274,152 @@ export default function TeacherDashboard() {
                 <p>View your students and mark attendance.</p>
               </div>
             </>
+          )}
+
+          {view === "schedule" && (
+            scheduleStudent ? (
+              <div className="card">
+                <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16 }}>
+                  <button className="btn btn-sm" onClick={() => setScheduleStudent(null)}>
+                    <ArrowLeft size={16} />
+                  </button>
+                  <h3 style={{ margin: 0 }}>{scheduleStudent.name}'s Schedule</h3>
+                </div>
+                <p style={{ color: "var(--gray-500)", marginBottom: 16 }}>
+                  <Phone size={12} style={{ marginRight: 4, verticalAlign: "middle" }} /> {scheduleStudent.phone || "—"}
+                </p>
+                {(() => {
+                  const scheds = schedByStudent[scheduleStudent.id] || [];
+                  const upcoming = scheds.filter((x) => x.date >= todayStr).sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+                  const next = upcoming[0] || null;
+                  const past = scheds.filter((x) => x.date < todayStr).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+                  return (
+                    <>
+                      <div className="schedule-next-card">
+                        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
+                          <CalendarClock size={18} style={{ color: "var(--primary)" }} />
+                          <strong>Next Session</strong>
+                        </div>
+                        {next ? (
+                          <div>
+                            <strong style={{ fontSize: 18 }}>{next.date}</strong>
+                            <div style={{ marginTop: 6 }}>
+                              <span className="badge badge-primary" style={{ marginRight: 8 }}>
+                                <Clock size={12} style={{ marginRight: 4, verticalAlign: "middle" }} /> {next.time || "—"}
+                              </span>
+                              {next.session && <span className="badge badge-course">{next.session}</span>}
+                            </div>
+                          </div>
+                        ) : (
+                          <p style={{ color: "var(--gray-500)", margin: 0 }}>No upcoming session scheduled.</p>
+                        )}
+                      </div>
+                      <h4 style={{ margin: "20px 0 12px" }}>Previous Sessions ({past.length})</h4>
+                      {past.length === 0 ? (
+                        <p style={{ color: "var(--gray-500)" }}>No previous sessions.</p>
+                      ) : (
+                        <div className="table-wrapper">
+                          <table className="data-table">
+                            <thead>
+                              <tr><th>Date</th><th>Time</th><th>Session</th></tr>
+                            </thead>
+                            <tbody>
+                              {past.map((s) => (
+                                <tr key={s.id}>
+                                  <td style={{ fontWeight: 600 }}>{s.date}</td>
+                                  <td>{s.time || "—"}</td>
+                                  <td>{s.session || "—"}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
+              </div>
+            ) : (
+              <div className="card">
+                <div className="card-header">
+                  <h2>My Schedule</h2>
+                  {hasUpcomingSchedules && <span className="badge badge-danger">Upcoming sessions</span>}
+                </div>
+                {loading ? (
+                  <div className="table-loader"><div className="spinner" /></div>
+                ) : students.length === 0 ? (
+                  <div className="empty-state">No students assigned to you.</div>
+                ) : (
+                  <div className="responsive-table-container">
+                    <div className="desktop-table">
+                      <div className="table-wrapper">
+                        <table className="data-table">
+                          <thead>
+                            <tr><th>Student</th><th>Next Session</th><th>Status</th></tr>
+                          </thead>
+                          <tbody>
+                            {sortedScheduleRows.map((row) => (
+                              <tr key={row.student.id} style={{ cursor: "pointer" }} onClick={() => setScheduleStudent(row.student)}>
+                                <td className="td-name">
+                                  {row.student.name}
+                                  <div style={{ fontSize: 12, color: "var(--gray-500)" }}>{row.student.phone}</div>
+                                </td>
+                                <td>
+                                  {row.next ? (
+                                    <span className="badge badge-primary">{row.next.date} · {row.next.time || "—"}</span>
+                                  ) : row.last ? (
+                                    <span style={{ color: "var(--gray-500)", fontSize: 13 }}>Last: {row.last.date} · {row.last.time || "—"}</span>
+                                  ) : (
+                                    <span style={{ color: "var(--gray-400)" }}>—</span>
+                                  )}
+                                </td>
+                                <td className="td-status">
+                                  {row.next ? (
+                                    <span className="badge badge-danger">Upcoming</span>
+                                  ) : row.past.length > 0 ? (
+                                    <span className="badge badge-warning">Past</span>
+                                  ) : (
+                                    <span className="badge">No Schedule</span>
+                                  )}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                    <div className="mobile-cards">
+                      {sortedScheduleRows.map((row) => (
+                        <div key={row.student.id} className="data-card" style={{ cursor: "pointer" }} onClick={() => setScheduleStudent(row.student)}>
+                          <div className="data-card-row"><span className="data-card-label"><User size={14} /></span><span className="data-card-value">{row.student.name}</span></div>
+                          <div className="data-card-row"><span className="data-card-label"><Phone size={14} /></span><span className="data-card-value">{row.student.phone || "—"}</span></div>
+                          <div className="data-card-row">
+                            <span className="data-card-label"><CalendarClock size={14} /></span>
+                            {row.next ? (
+                              <span className="data-card-value">{row.next.date} · {row.next.time || "—"}</span>
+                            ) : row.last ? (
+                              <span style={{ color: "var(--gray-500)" }}>Last: {row.last.date} · {row.last.time || "—"}</span>
+                            ) : (
+                              <span style={{ color: "var(--gray-400)" }}>No schedule</span>
+                            )}
+                          </div>
+                          <div className="data-card-row">
+                            <span className="data-card-label">Status</span>
+                            {row.next ? (
+                              <span className="badge badge-danger">Upcoming</span>
+                            ) : row.past.length > 0 ? (
+                              <span className="badge badge-warning">Past</span>
+                            ) : (
+                              <span className="badge">No Schedule</span>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )
           )}
 
           {view === "students" && (
