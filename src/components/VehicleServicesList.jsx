@@ -8,7 +8,7 @@ import TransferOfOwnershipSection from "./TransferOfOwnershipSection";
 import PucSection from "./PucSection";
 import InsuranceSection from "./InsuranceSection";
 import HypothicationSection from "./HypothicationSection";
-import { Search, Eye, Pencil, Trash2, ArrowLeft, Phone, Users, ChevronDown, ChevronRight, BadgeAlert, Calendar, MessageCircle, Check } from "lucide-react";
+import { Search, Eye, Pencil, Trash2, ArrowLeft, Users, ChevronDown, BadgeAlert, Calendar, MessageCircle, Check } from "lucide-react";
 
 const SERVICE_LABELS = {
   transfer: "Transfer of Ownership",
@@ -334,7 +334,7 @@ export default function VehicleServicesList({ branchId, branchName }) {
         </p>
       ) : (
         <>
-          <div className="table-wrapper desktop-table">
+          <div className="table-wrapper">
             <table className="data-table">
               <thead>
                 <tr>
@@ -377,26 +377,6 @@ export default function VehicleServicesList({ branchId, branchName }) {
                 ))}
               </tbody>
             </table>
-          </div>
-
-          <div className="mobile-cards" style={{ marginTop: 4 }}>
-            {filtered.map((r) => (
-              <div
-                key={r.id}
-                className="services-list-row"
-                onClick={() => setDetailRecord(r)}
-              >
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div className="services-list-name">{displayName(r)}</div>
-                  <div className="services-list-sub">
-                    <Phone size={12} style={{ marginRight: 4, verticalAlign: "middle" }} />
-                    {displayPhone(r)}
-                  </div>
-                </div>
-                <span className="badge badge-primary">{SERVICE_LABELS[r.serviceType] || r.serviceType || "—"}</span>
-                <ChevronRight size={16} style={{ color: "var(--gray-400)", flexShrink: 0 }} />
-              </div>
-            ))}
           </div>
         </>
       )}
