@@ -17,7 +17,7 @@ import RefreshButton from "./RefreshButton";
 export default function TeacherDashboard() {
   const { user } = useAuth();
   const { addNotification } = useNotification();
-  const { selectedBranch } = useBranch();
+  const { branches } = useBranch();
   const navigate = useNavigate();
   const [view, setView] = useState("dashboard");
   const [students, setStudents] = useState([]);
@@ -40,19 +40,33 @@ export default function TeacherDashboard() {
   const [completedError, setCompletedError] = useState("");
   const [allSchedules, setAllSchedules] = useState([]);
   const [scheduleStudent, setScheduleStudent] = useState(null);
+  const [branchMap, setBranchMap] = useState({});
   const KM_OPTIONS = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50];
+
+  useEffect(() => {
+    let active = true;
+    getDocs(collection(db, "branches"))
+      .then((snap) => {
+        if (!active) return;
+        const map = {};
+        snap.forEach((d) => { map[d.id] = d.data().name; });
+        setBranchMap(map);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   const loadStudents = useCallback(async () => {
     setLoading(true);
       try {
-        const data = user?.uid ? await getStudentsByTeacher(user.uid, selectedBranch?.id) : [];
+        const data = user?.uid ? await getStudentsByTeacher(user.uid) : [];
         setStudents(data);
         await Promise.all(data.map((s) => syncProgress(s.id).catch(() => {})));
-        const fresh = user?.uid ? await getStudentsByTeacher(user.uid, selectedBranch?.id) : [];
+        const fresh = user?.uid ? await getStudentsByTeacher(user.uid) : [];
         setStudents(fresh);
       } catch { addNotification("Failed to load students", "error"); }
     setLoading(false);
-  }, [addNotification, user, selectedBranch]);
+  }, [addNotification, user]);
 
   useEffect(() => { loadStudents(); }, [loadStudents]);
 
@@ -138,12 +152,15 @@ export default function TeacherDashboard() {
     } catch { addNotification("Failed to start training", "error"); }
   };
 
+  const branchName = (id) => branchMap[id] || branches.find((b) => b.id === id)?.name || "—";
+
   const handleAttendance = async (studentId, present) => {
     setMarkingId(studentId);
     const km = kmValues[studentId] || 5;
     const kmNote = kmNotes[studentId] || "";
+    const stu = students.find((x) => x.id === studentId);
     try {
-      await markAttendance(studentId, todayStr, present, teacherData?.branchId, km, kmNote);
+      await markAttendance(studentId, todayStr, present, stu?.branchId || teacherData?.branchId, km, kmNote);
       setAttendanceMap((prev) => ({ ...prev, [studentId]: { present, status: "pending", km } }));
       addNotification(`Attendance sent for confirmation (${km}km)`);
     } catch { addNotification("Failed to mark attendance", "error"); }
@@ -155,7 +172,7 @@ export default function TeacherDashboard() {
     setCompletedLoading(true);
     setCompletedError("");
     try {
-      const data = user?.uid ? await getCompletedStudentsByTeacher(user.uid, selectedBranch?.id) : [];
+      const data = user?.uid ? await getCompletedStudentsByTeacher(user.uid) : [];
       setCompletedList(data);
     } catch (e) {
       setCompletedError(e?.message || "Failed to load completed students.");
@@ -451,6 +468,7 @@ export default function TeacherDashboard() {
                               <th>Name</th>
                               <th>Phone</th>
                               <th>Course</th>
+                              <th>Branch</th>
                               <th>Attendance</th>
                               <th>Pending Fees</th>
                               <th>Status</th>
@@ -466,6 +484,7 @@ export default function TeacherDashboard() {
                                 <td className="td-name">{s.name}</td>
                                 <td className="td-phone">{s.phone}</td>
                                 <td><span className="badge badge-course td-course" title={s.course}>{s.course}</span></td>
+                                <td>{branchName(s.branchId)}</td>
 <td className="td-attendance">{tProgress}/{getCourseTotalClasses(s.course, s.totalClasses)}</td>
                                 <td className="td-fees">
                                   <span style={{ color: pending > 0 ? "#DC2626" : "#059669", fontWeight: 600 }}>
@@ -494,6 +513,7 @@ export default function TeacherDashboard() {
                           <div className="data-card-row"><span className="data-card-label"><User size={14} /></span><span className="data-card-value">{s.name}</span></div>
                           <div className="data-card-row"><span className="data-card-label"><Phone size={14} /></span><span className="data-card-value">{s.phone}</span></div>
                           <div className="data-card-row"><span className="data-card-label"><BookOpen size={14} /></span><span className="data-card-value">{s.course}</span></div>
+                          <div className="data-card-row"><span className="data-card-label">Branch</span><span className="data-card-value">{branchName(s.branchId)}</span></div>
                           <div className="data-card-row"><span className="data-card-label"><ClipboardList size={14} /></span><span className="data-card-value">{tProgress}/{getCourseTotalClasses(s.course, s.totalClasses)} days</span></div>
                           <div className="data-card-row"><span className="data-card-label"><Wallet size={14} /> Pending Fees</span><span style={{ color: pending > 0 ? "#DC2626" : "#059669", fontWeight: 600 }}>₹{pending.toLocaleString()}</span></div>
                           <div className="data-card-row"><span className="data-card-label">Status</span><span className={`badge ${tStatus === "active" ? "badge-success" : tStatus === "completed" ? "badge-success" : tStatus === "expired" ? "badge-danger" : "badge-warning"}`}>{tStatus === "not_started" ? "Not Started" : tStatus === "active" ? "Active" : tStatus === "completed" ? "Completed" : "Expired"}</span></div>
@@ -540,6 +560,7 @@ export default function TeacherDashboard() {
                     <thead>
                       <tr>
                         <th>Name</th>
+                        <th>Branch</th>
                         <th>Course</th>
                         <th>Progress</th>
                         <th>KM</th>
@@ -555,6 +576,7 @@ export default function TeacherDashboard() {
                         return (
                         <tr key={s.id}>
                           <td className="td-name">{s.name}</td>
+                          <td>{branchName(s.branchId)}</td>
                           <td><span className="badge badge-course td-course" title={s.course}>{s.course}</span></td>
 <td className="td-attendance">{tProgress}/{getCourseTotalClasses(s.course, s.totalClasses)}</td>
                           <td style={{ minWidth: 140 }}>
@@ -681,7 +703,7 @@ export default function TeacherDashboard() {
           {calStudent && (
             <StudentTrainingCalendar
               student={calStudent}
-              branchId={teacherData?.branchId}
+              branchId={calStudent?.branchId || teacherData?.branchId}
               onClose={() => setCalStudent(null)}
             />
           )}

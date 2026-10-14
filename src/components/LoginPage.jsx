@@ -61,6 +61,8 @@ export default function LoginPage() {
         await auth.signOut();
         throw new Error("Your account has been disabled. Contact the owner.");
       }
+      navigate("/teacher-dashboard", { replace: true });
+      return;
     }
     if (role === "reception") {
       const rSnap = await getDoc(doc(db, "receptionists", firebaseUser.uid));

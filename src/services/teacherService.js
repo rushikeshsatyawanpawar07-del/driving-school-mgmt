@@ -57,9 +57,17 @@ async function updateAuthAccount(idToken, newEmail, newPassword) {
   if (data.error) throw new Error(data.error.message);
 }
 
+function normalizeBranchIds(data) {
+  if (Array.isArray(data.branchIds)) return data.branchIds.filter(Boolean);
+  if (data.branchId) return [data.branchId];
+  return [];
+}
+
 export async function getTeachers(branchId) {
   let constraints = [orderBy("name")];
-  if (branchId) constraints = [where("branchId", "==", branchId), orderBy("name")];
+  if (branchId) {
+    constraints = [where("branchIds", "array-contains", branchId), orderBy("name")];
+  }
   try {
     const snap = await getDocs(query(collection(db, TEACHERS), ...constraints));
     return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -70,6 +78,7 @@ export async function getTeachers(branchId) {
 
 export async function addTeacher(data) {
   const { uid } = await createAuthUser(data.email, data.password);
+  const branchIds = normalizeBranchIds(data);
 
   await setDoc(doc(db, TEACHERS, uid), {
     uid,
@@ -79,7 +88,8 @@ export async function addTeacher(data) {
     experience: data.experience || "",
     licenseNumber: data.licenseNumber || "",
     email: data.email,
-    branchId: data.branchId || null,
+    branchId: branchIds[0] || null,
+    branchIds,
     role: "teacher",
     status: "active",
     salary: data.salary || "",
@@ -91,8 +101,8 @@ export async function addTeacher(data) {
     name: data.name,
     email: data.email,
     role: "teacher",
-    branchId: data.branchId || null,
-    accessibleBranchIds: data.branchId ? [data.branchId] : [],
+    branchId: branchIds[0] || null,
+    accessibleBranchIds: branchIds,
   });
 
   return uid;
@@ -107,6 +117,13 @@ export async function updateTeacher(id, data) {
   if (data.licenseNumber !== undefined) updateFields.licenseNumber = data.licenseNumber;
   if (data.status !== undefined) updateFields.status = data.status;
   if (data.salary !== undefined) updateFields.salary = data.salary;
+
+  let branchIdsUpdate = null;
+  if (data.branchIds !== undefined) {
+    branchIdsUpdate = normalizeBranchIds(data);
+    updateFields.branchIds = branchIdsUpdate;
+    updateFields.branchId = branchIdsUpdate[0] || null;
+  }
 
   const emailChanged = data.email !== undefined;
   const passwordChanged = data.password !== undefined && data.password !== "";
@@ -140,8 +157,14 @@ export async function updateTeacher(id, data) {
 
   await updateDoc(doc(db, TEACHERS, id), updateFields);
 
-  if (emailChanged) {
-    await updateDoc(doc(db, USERS, id), { email: data.email });
+  const userUpdate = {};
+  if (emailChanged) userUpdate.email = data.email;
+  if (branchIdsUpdate) {
+    userUpdate.branchId = branchIdsUpdate[0] || null;
+    userUpdate.accessibleBranchIds = branchIdsUpdate;
+  }
+  if (Object.keys(userUpdate).length) {
+    await updateDoc(doc(db, USERS, id), userUpdate);
   }
 }
 

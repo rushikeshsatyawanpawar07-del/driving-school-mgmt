@@ -11,9 +11,11 @@ service cloud.firestore {
       return exists(path) ? get(path).data.role : null;
     }
 
-    function getTeacherBranch(uid) {
+    function getTeacherBranchIds(uid) {
       let path = /databases/$(database)/documents/teachers/$(uid);
-      return exists(path) ? get(path).data.branchId : null;
+      return exists(path)
+        ? (get(path).data.branchIds != null ? get(path).data.branchIds : [get(path).data.branchId])
+        : [];
     }
 
     function isOwner() {
@@ -33,7 +35,7 @@ service cloud.firestore {
     }
 
     function isTeacherForBranch(resourceBranchId) {
-      return isTeacher() && resourceBranchId == getTeacherBranch(request.auth.uid);
+      return isTeacher() && (resourceBranchId in getTeacherBranchIds(request.auth.uid));
     }
 
     function getReceptionistBranch(uid) {
@@ -65,12 +67,12 @@ service cloud.firestore {
     match /students/{docId} {
       allow read: if isAuth() && (
         isOwner() ||
-        (isTeacher() && resource.data.assignedTeacherId == request.auth.uid && isTeacherForBranch(resource.data.branchId)) ||
+        (isTeacher() && resource.data.assignedTeacherId == request.auth.uid) ||
         (isReceptionistOrAuth() && resource.data.branchId == getReceptionistBranch(request.auth.uid)) ||
         (isClient() && resource.data.clientAuthUid == request.auth.uid)
       );
       allow create: if isOwner() || (isReceptionistOrAuth() && request.resource.data.branchId == getReceptionistBranch(request.auth.uid));
-      allow update: if isOwner() || (isTeacher() && resource.data.assignedTeacherId == request.auth.uid && isTeacherForBranch(resource.data.branchId)) || (isReceptionistOrAuth() && resource.data.branchId == getReceptionistBranch(request.auth.uid)) || (isClient() && resource.data.clientAuthUid == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['trainingProgress', 'trainingStatus']));
+      allow update: if isOwner() || (isTeacher() && resource.data.assignedTeacherId == request.auth.uid) || (isReceptionistOrAuth() && resource.data.branchId == getReceptionistBranch(request.auth.uid)) || (isClient() && resource.data.clientAuthUid == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['trainingProgress', 'trainingStatus']));
       allow delete: if isOwner() || (isReceptionistOrAuth() && resource.data.branchId == getReceptionistBranch(request.auth.uid)) || (isTeacher() && resource.data.assignedTeacherId == request.auth.uid) || (isClient() && resource.data.clientAuthUid == request.auth.uid);
     }
 
@@ -90,7 +92,7 @@ service cloud.firestore {
 
     // ── teachers ──
     match /teachers/{uid} {
-      allow read: if isOwner() || (isTeacher() && request.auth.uid == uid) || (isReceptionistOrAuth() && resource.data.branchId == getReceptionistBranch(request.auth.uid));
+      allow read: if isOwner() || (isTeacher() && request.auth.uid == uid) || (isReceptionistOrAuth() && (resource.data.branchIds != null ? getReceptionistBranch(request.auth.uid) in resource.data.branchIds : resource.data.branchId == getReceptionistBranch(request.auth.uid)));
       allow write: if isOwner();
     }
 

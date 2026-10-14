@@ -134,7 +134,7 @@ export default function OwnerDashboard() {
   const [savingTeacher, setSavingTeacher] = useState(false);
   const [teacherForm, setTeacherForm] = useState({
     name: "", phone: "", address: "", experience: "", licenseNumber: "",
-    email: "", password: "", status: "active", salary: "", currentPassword: "",
+    email: "", password: "", status: "active", salary: "", currentPassword: "", branchIds: [],
   });
 
   // Reception state
@@ -500,11 +500,11 @@ export default function OwnerDashboard() {
   const loadTeachers = useCallback(async () => {
     setTeachersLoading(true);
     try {
-      const data = await getTeachers(selectedBranch?.id);
+      const data = await getTeachers(null);
       setTeachers(data);
     } catch { addNotification("Failed to load teachers", "error"); }
     setTeachersLoading(false);
-  }, [addNotification, selectedBranch]);
+  }, [addNotification]);
 
   useEffect(() => {
     if (["teachers", "addTeacher", "students", "addStudent", "viewStudent", "assign"].includes(view))
@@ -521,16 +521,20 @@ export default function OwnerDashboard() {
       addNotification("Password is required", "error");
       return;
     }
+    if (!teacherForm.branchIds || teacherForm.branchIds.length === 0) {
+      addNotification("Select at least one branch", "error");
+      return;
+    }
     setSavingTeacher(true);
     try {
       if (selectedTeacher) {
         await updateTeacher(selectedTeacher, teacherForm);
         addNotification("Teacher updated");
       } else {
-        await addTeacher({ ...teacherForm, branchId: selectedBranch?.id || null });
+        await addTeacher({ ...teacherForm, branchIds: teacherForm.branchIds });
         addNotification("Teacher registered successfully");
       }
-      setTeacherForm({ name: "", phone: "", address: "", experience: "", licenseNumber: "", email: "", password: "", status: "active", salary: "", currentPassword: "" });
+      setTeacherForm({ name: "", phone: "", address: "", experience: "", licenseNumber: "", email: "", password: "", status: "active", salary: "", currentPassword: "", branchIds: [] });
       setSelectedTeacher(null);
       setView("teachers");
       loadTeachers();
@@ -554,6 +558,7 @@ export default function OwnerDashboard() {
       status: t.status || "active",
       salary: t.salary || "",
       currentPassword: "",
+      branchIds: Array.isArray(t.branchIds) && t.branchIds.length ? t.branchIds : (t.branchId ? [t.branchId] : []),
     });
     setSelectedTeacher(id);
     setView("addTeacher");
@@ -582,6 +587,20 @@ export default function OwnerDashboard() {
       addNotification(`Teacher ${newStatus === "active" ? "enabled" : "disabled"}`);
       loadTeachers();
     } catch { addNotification("Failed to update status", "error"); }
+  };
+
+  const toggleTeacherBranch = (branchId) => {
+    setTeacherForm((prev) => {
+      const set = new Set(prev.branchIds || []);
+      if (set.has(branchId)) set.delete(branchId);
+      else set.add(branchId);
+      return { ...prev, branchIds: Array.from(set) };
+    });
+  };
+
+  const branchNamesFor = (branchIds, fallbackBranchId) => {
+    const ids = Array.isArray(branchIds) && branchIds.length ? branchIds : (fallbackBranchId ? [fallbackBranchId] : []);
+    return ids.map((id) => branches.find((b) => b.id === id)?.name).filter(Boolean);
   };
 
   // ── Reception handlers ──
@@ -1928,7 +1947,7 @@ export default function OwnerDashboard() {
               <div className="card-header">
                 <h2>All Teachers</h2>
                 <button className="btn btn-primary" onClick={() => {
-      setTeacherForm({ name: "", phone: "", address: "", experience: "", licenseNumber: "", email: "", password: "", status: "active", salary: "" });
+      setTeacherForm({ name: "", phone: "", address: "", experience: "", licenseNumber: "", email: "", password: "", status: "active", salary: "", branchIds: [] });
                   setSelectedTeacher(null);
                   setView("addTeacher");
                 }}>
@@ -1950,6 +1969,7 @@ export default function OwnerDashboard() {
                             <th>Name</th>
                             <th>Phone</th>
                             <th>Email</th>
+                            <th>Branches</th>
                             <th>Experience</th>
                             <th>Status</th>
                             <th>Actions</th>
@@ -1961,6 +1981,7 @@ export default function OwnerDashboard() {
                               <td className="td-name">{t.name}</td>
                               <td>{t.phone || "—"}</td>
                               <td>{t.email}</td>
+                              <td>{branchNamesFor(t.branchIds, t.branchId).join(", ") || "—"}</td>
                               <td>{t.experience || "—"}</td>
                               <td>
                                 <span className={`badge ${t.status === "active" ? "badge-success" : "badge-danger"}`}>
@@ -1993,6 +2014,7 @@ export default function OwnerDashboard() {
                         <div className="data-card-row"><span className="data-card-label"><User size={14} /></span><span className="data-card-value">{t.name}</span></div>
                         <div className="data-card-row"><span className="data-card-label"><Phone size={14} /></span><span className="data-card-value">{t.phone || "—"}</span></div>
                         <div className="data-card-row"><span className="data-card-label"><Mail size={14} /></span><span className="data-card-value">{t.email}</span></div>
+                        <div className="data-card-row"><span className="data-card-label"><Building2 size={14} /></span><span className="data-card-value">{branchNamesFor(t.branchIds, t.branchId).join(", ") || "—"}</span></div>
                         <div className="data-card-row"><span className="data-card-label"><Star size={14} /></span><span className="data-card-value">{t.experience || "—"}</span></div>
                         <div className="data-card-row"><span className="data-card-label">Status</span><span className={`badge ${t.status === "active" ? "badge-success" : "badge-danger"}`}>{t.status}</span></div>
                         <div className="data-card-actions">
@@ -2039,6 +2061,10 @@ export default function OwnerDashboard() {
                   <div className="detail-item">
                     <span className="detail-label">Address</span>
                     <span className="detail-value">{t.address || "—"}</span>
+                  </div>
+                  <div className="detail-item">
+                    <span className="detail-label">Branches</span>
+                    <span className="detail-value">{branchNamesFor(t.branchIds, t.branchId).join(", ") || "—"}</span>
                   </div>
                   <div className="detail-item">
                     <span className="detail-label">Experience</span>
@@ -2683,6 +2709,26 @@ export default function OwnerDashboard() {
                   <div className="form-group">
                     <label>Salary (₹)</label>
                     <input type="number" className="form-input" value={teacherForm.salary} onChange={(e) => setTeacherForm({ ...teacherForm, salary: e.target.value })} placeholder="e.g. 25000" min="0" />
+                  </div>
+                </div>
+                <div className="form-row">
+                  <div className="form-group" style={{ gridColumn: "1 / -1" }}>
+                    <label>Branches * (select one or more)</label>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 18, padding: "6px 0" }}>
+                      {branches.map((b) => (
+                        <label key={b.id} style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontWeight: 500 }}>
+                          <input
+                            type="checkbox"
+                            checked={(teacherForm.branchIds || []).includes(b.id)}
+                            onChange={() => toggleTeacherBranch(b.id)}
+                          />
+                          {b.name}
+                        </label>
+                      ))}
+                    </div>
+                    <span style={{ fontSize: 12, color: "var(--gray-500)" }}>
+                      Teacher will see students assigned to them across all selected branches.
+                    </span>
                   </div>
                 </div>
                 <div className="form-actions">
