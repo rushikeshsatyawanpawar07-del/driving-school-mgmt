@@ -8,8 +8,14 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      filename: 'sw.js',
       registerType: 'autoUpdate',
       includeAssets: ['favicon.jpeg', 'logo.jpeg', 'pwa-192x192.png', 'pwa-512x512.png'],
+      injectManifest: {
+        globPatterns: ['**/*.{js,css,html,webmanifest}'],
+      },
       manifest: {
         name: 'NEW BHARATIS MOTOR DRIVING SCHOOL',
         short_name: 'Bhartis',

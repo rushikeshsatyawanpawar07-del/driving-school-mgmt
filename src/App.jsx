@@ -7,11 +7,13 @@ import { NotificationProvider } from "./context/NotificationContext";
 import ErrorBoundary from "./components/ErrorBoundary";
 import ProtectedRoute from "./components/ProtectedRoute";
 import LoginPage from "./components/LoginPage";
+import MaintenanceScreen from "./components/MaintenanceScreen";
 import OwnerDashboard from "./components/OwnerDashboard";
 import TeacherDashboard from "./components/TeacherDashboard";
 import ReceptionDashboard from "./components/ReceptionDashboard";
 import ClientDashboard from "./components/ClientDashboard";
 import { db } from "./firebase";
+import { SCHOOL } from "./config/schoolConfig";
 
 function ConnectivityBanner() {
   const [offline, setOffline] = useState(!navigator.onLine);
@@ -58,6 +60,15 @@ function ConnectivityBanner() {
 }
 
 export default function App() {
+  // 🔒 Maintenance lock — shows the maintenance screen instead of the whole app.
+  if (SCHOOL.maintenance?.enabled) {
+    return (
+      <ErrorBoundary>
+        <MaintenanceScreen />
+      </ErrorBoundary>
+    );
+  }
+
   return (
     <ErrorBoundary>
     <AuthProvider>

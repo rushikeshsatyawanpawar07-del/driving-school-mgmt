@@ -5,6 +5,20 @@ const SCHOOL = {
   phone: "+91 86007 81044",
   email: "newbharatisdrivingschool@gmail.com",
   ownerPhone: "9762222203",
+
+  // ================= LOCK SWITCH =================
+  // enabled: true  -> app is locked, maintenance screen shows everywhere
+  // enabled: false -> app works normally
+  // Change this value and rebuild/deploy to toggle.
+  maintenance: {
+    enabled: true,
+    title: "Under Maintenance",
+    message:
+      "We are carrying out scheduled maintenance on our system. The application will be back online shortly. Thank you for your patience.",
+    // ⬇⬇ REPLACE BOTH OF THESE WITH YOUR OWN DETAILS ⬇⬇
+    supportPhone: "+91 9579252561",
+    supportEmail: "freelanceprojects.code@gmail.com",
+  },
   studentIdPrefix: "DS",
   branchPrefixes: {
     branch_dhayari: "DH",

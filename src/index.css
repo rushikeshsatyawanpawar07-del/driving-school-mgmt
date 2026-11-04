@@ -1347,3 +1347,145 @@ textarea.form-input {
 .refresh-button:active {
   transform: scale(0.96);
 }
+
+/* ================= Maintenance screen ================= */
+.maintenance-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #4F46E5 0%, #7C3AED 50%, #0D9488 100%);
+  padding: 20px;
+}
+
+.maintenance-card {
+  background: white;
+  border-radius: 16px;
+  padding: 40px 32px;
+  width: 100%;
+  max-width: 440px;
+  text-align: center;
+  box-shadow: var(--shadow-lg);
+}
+
+.maintenance-logo {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 18px;
+}
+
+.maintenance-logo img {
+  width: 110px;
+  height: 110px;
+  object-fit: contain;
+  border-radius: 50%;
+}
+
+.maintenance-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--warning-bg);
+  color: var(--warning);
+  border: 1px solid #fde68a;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  padding: 6px 14px;
+  border-radius: 999px;
+  margin-bottom: 18px;
+}
+
+.maintenance-badge-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--warning);
+  animation: maintenance-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes maintenance-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.7); }
+}
+
+.maintenance-card h1 {
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--gray-900);
+  margin-bottom: 10px;
+}
+
+.maintenance-message {
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--gray-500);
+  margin-bottom: 4px;
+}
+
+.maintenance-contact {
+  margin-top: 26px;
+  padding-top: 24px;
+  border-top: 1px dashed var(--gray-200);
+}
+
+.maintenance-contact-label {
+  font-size: 13px;
+  color: var(--gray-500);
+  margin-bottom: 14px;
+}
+
+.maintenance-phone {
+  display: block;
+  background: var(--primary);
+  color: #fff;
+  text-decoration: none;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  margin-bottom: 10px;
+  transition: background 0.2s;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.maintenance-phone:hover { background: var(--primary-dark); }
+
+.maintenance-email {
+  display: inline-block;
+  color: var(--primary);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  word-break: break-all;
+}
+
+.maintenance-email:hover { text-decoration: underline; }
+
+.maintenance-refresh {
+  margin-top: 22px;
+  width: 100%;
+  padding: 11px;
+  background: white;
+  color: var(--gray-700);
+  border: 1px solid var(--gray-300);
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: var(--font);
+  transition: background 0.2s;
+}
+
+.maintenance-refresh:hover { background: var(--gray-50); }
+
+.maintenance-school {
+  margin-top: 20px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--gray-400);
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+}
