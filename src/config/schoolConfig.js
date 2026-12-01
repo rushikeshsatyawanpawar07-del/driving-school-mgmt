@@ -11,7 +11,7 @@ const SCHOOL = {
   // enabled: false -> app works normally
   // Change this value and rebuild/deploy to toggle.
   maintenance: {
-    enabled: true,
+    enabled: false,
     title: "Under Maintenance",
     message:
       "We are carrying out scheduled maintenance on our system. The application will be back online shortly. Thank you for your patience.",
